@@ -132,7 +132,6 @@ document.addEventListener('DOMContentLoaded', () => {
 
         // Yüklenen dosya verilerini kontrol et ve göster
         if (alarmData.asin) {
-            checkAndDisplayUploadedData(alarmData.asin);
             const target = UND_describeKey(alarmData.asin).openUrl;
             if (target) {
                 openProductBtn.href = target;
@@ -221,41 +220,3 @@ document.addEventListener('DOMContentLoaded', () => {
         }
     });
 });
-
-// Yüklenen dosya verilerini kontrol et ve göster
-async function checkAndDisplayUploadedData(asin) {
-    try {
-        const result = await chrome.storage.local.get(['uploadedFileData']);
-        const fileData = result.uploadedFileData;
-        
-        if (!fileData || !fileData.data) {
-            return;
-        }
-        
-        // ASIN'e göre veriyi bul
-        const matchingRow = fileData.data.find(row => 
-            row[fileData.asinColumn] && row[fileData.asinColumn].toString().trim() === asin.trim()
-        );
-        
-        if (matchingRow) {
-            const uploadedDataSection = document.getElementById('uploadedDataSection');
-            const uploadedDataContent = document.getElementById('uploadedDataContent');
-            
-            if (uploadedDataSection && uploadedDataContent) {
-                let displayHtml = '';
-                fileData.displayColumns.forEach(column => {
-                    if (matchingRow[column] !== undefined && matchingRow[column] !== null) {
-                        displayHtml += `<p><strong>${escapeHtmlText(column)}:</strong> ${escapeHtmlText(matchingRow[column])}</p>`;
-                    }
-                });
-                
-                if (displayHtml) {
-                    uploadedDataContent.innerHTML = displayHtml;
-                    uploadedDataSection.style.display = 'block';
-                }
-            }
-        }
-    } catch (error) {
-        console.error('Yüklenen dosya verileri gösterilirken hata:', error);
-    }
-}

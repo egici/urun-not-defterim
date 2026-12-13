@@ -1,5 +1,11 @@
 // welcome.js
 document.addEventListener('DOMContentLoaded', () => {
+    // Sürüm numarası manifest'ten okunur (sabit yazılmaz).
+    const versionEl = document.getElementById('extVersion');
+    if (versionEl) {
+        versionEl.textContent = chrome.runtime.getManifest().version;
+    }
+
     const testAlarmButton = document.getElementById('testAlarm');
     
     if (testAlarmButton) {

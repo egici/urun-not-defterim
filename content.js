@@ -51,13 +51,12 @@
         return { records, legacyNotes, alarmData, uploadedRow, fileData };
     }
 
-    function cleanRecordContent(content) {
+    // Notun tam metnini göster. Yalnızca 2.8 öncesi dışa-aktar/içe-aktar ile
+    // oluşmuş "Kullanıcı: .. | Tarih: .. | Not: .." dosya kayıtlarında not kısmı alınır.
+    function cleanRecordContent(content, type) {
         content = String(content || '');
-        if (content.includes('| Not: ')) {
-            const parts = content.split('| Not: ');
-            return parts[parts.length - 1];
-        }
-        return content;
+        const m = type === 'file' && content.match(/^Kullanıcı: [^|]*\| Tarih: [^|]*\| Not: ([\s\S]*)$/);
+        return m ? m[1] : content;
     }
 
     function buildItems(key, data) {
@@ -83,7 +82,7 @@
                 id: record.id,
                 date,
                 heading: icon + ' ' + title + ' - ' + (record.displayDate || date.toLocaleString('tr-TR')),
-                text: cleanRecordContent(record.content)
+                text: cleanRecordContent(record.content, record.type)
             });
         });
         data.legacyNotes.forEach((note, index) => {

@@ -27,7 +27,7 @@ The content script runs on every `http`/`https` page so it can tell whether you 
 
 Because the panel is drawn inside the web page, be aware of the following:
 
-- The panel is placed in a *closed* shadow root. The page's own scripts cannot read it through the normal DOM (`document.body.innerText`, `querySelector(...)` and `element.shadowRoot` do not reveal it); this is covered by our tests.
+- The panel is placed in a *closed* shadow root. The page's own scripts cannot read it through the normal DOM (`document.body.innerText`, `querySelector(...)` and `element.shadowRoot` do not reveal it); this is checked by the end-to-end tests in [`tests/`](tests/README.md).
 - This is a mitigation, not a guarantee. Browsers do not treat a shadow root as a security boundary. A page can see that the extension's element exists and that you click it, and a deliberately malicious page (or a browser bug) could in theory find another way to read what is displayed on that page while the panel is open.
 - If that matters for a note, simply don't open the on-page panel on untrusted sites: every note is also available in the extension popup, which web pages cannot access.
 

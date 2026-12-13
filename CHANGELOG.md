@@ -8,9 +8,16 @@
 - `showStatus is not defined` errors in the popup (saving your name, alarm history actions).
 - Broken emoji characters in the on-page panel and in reminder notifications.
 - The reminder window's "open" button now opens the saved page for non-Amazon records instead of a wrong Amazon link.
+- ASIN page keys are used only on Amazon marketplace hosts (`amazon.com`, `.ca`, `.com.tr`, `.co.uk`, `.de`, … and subdomains such as `www.`/`smile.`) and `keepa.com`. Before, any site with a `/dp/<ASIN>`-style URL was keyed by the ASIN and could show (or detect) that product's notes.
+- CSV export wrote only the values of notes containing `: ` (e.g. `Fiyat: 25` became `25`). The full note text is exported again, and importing an exported file restores every note exactly (multi-line text, commas and quotes included).
+- Storage write errors (e.g. storage quota full) were ignored and the popup reported success. Saving notes, alarms, your name, deletions and imports now show an error instead, and the import message counts only rows that were really saved.
+- Deleting a migrated (legacy) record asked for confirmation twice and then tried to delete a non-existent record; each delete button now has exactly one handler.
+- One-time reminders disappeared from the alarm history once they had fired. They now stay in the history, marked "(çaldı)". If the notification cannot be shown, the reminder is still recorded.
+- Alarm ids in the popup's alarm history are escaped in HTML attributes; the reminder window no longer renders the imported file data twice; the welcome page shows the real version (from the manifest) instead of "Versyon 1.2".
+- Spreadsheet imports upper-case 10-character ASIN values so they match the key used on Amazon pages.
 
 ### Data migration (automatic, on update)
-- Records saved under the old broken keys cannot be linked back to their page (the original address was never stored). On the first start of 2.9 they are **moved, not deleted**, into a "legacy" bucket shown in the popup under **"Eski sürümden taşınan kayıtlar"** and included in the CSV export (key `legacy`). A full copy of every moved key is kept in local storage as `backup-pre-2.9`. Old reminders stay where they are and keep firing. ASIN-keyed data needs no migration.
+- Records saved under the old broken keys cannot be linked back to their page (the original address was never stored). Only keys that are the base64 of a URL scheme (`aHR0cHM6Ly…` = `https://`, `aHR0cDovL…` = `http://`, and `file://`, `chrome://`, `about:` …) are treated as old keys; any other key (for example a lower-case ASIN from an earlier import) is left untouched. On the first start of 2.9 they are **moved, not deleted**, into a "legacy" bucket shown in the popup under **"Eski sürümden taşınan kayıtlar"** and included in the CSV export (key `legacy`). A full copy of every moved key is kept in local storage as `backup-pre-2.9`. The new data, the backup and the "done" flag are written in one step before anything is removed; if that write fails (e.g. storage full), nothing is deleted and the migration is retried on the next start. Old reminders stay where they are and keep firing. ASIN-keyed data needs no migration.
 
 ### Security / privacy
 - The on-page panel is now rendered inside a **closed shadow root** and all text is inserted with `textContent`, so page scripts cannot read your notes through the normal DOM.
@@ -23,6 +30,7 @@
 - SheetJS upgraded from 0.18.5 to **0.20.3** (official build from cdn.sheetjs.com; 0.18.5 is affected by published advisories). THIRD_PARTY_NOTICES.md now contains the full Apache-2.0 license text.
 - Removed the unused `content.css` (it was injected into every page but styled nothing).
 - New shared file `page-key.js` (page-key logic used by the content script, popup, reminder window and service worker).
+- Added end-to-end tests (`tests/`, Playwright + Chromium; see `tests/README.md`). They are not included in the store package.
 
 ## [2.8] - 2026-12-13
 First open-source release.

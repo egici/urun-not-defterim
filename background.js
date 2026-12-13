@@ -58,23 +58,30 @@ chrome.alarms.onAlarm.addListener(async (alarm) => {
             const baseMessage = `${alarmData.productTitle || 'Ürün'} için alarm zamanı geldi!`;
             const contextNote = alarmData.note ? `Not: ${alarmData.note}` : `ASIN: ${asin}`;
             
-            await chrome.notifications.create(notificationId, {
-                type: 'basic',
-                iconUrl: 'images/icon48.png',
-                title: '🔔 Ürün Hatırlatıcısı',
-                message: baseMessage + additionalInfo,
-                contextMessage: contextNote,
-                priority: 2
-            });
+            // Bildirim gösterilemese bile (ör. bildirimler kapalı) alarm kaydı
+            // aşağıda güncellenir, böylece geçmişte görünür.
+            try {
+                await chrome.notifications.create(notificationId, {
+                    type: 'basic',
+                    iconUrl: 'images/icon48.png',
+                    title: '🔔 Ürün Hatırlatıcısı',
+                    message: baseMessage + additionalInfo,
+                    contextMessage: contextNote,
+                    priority: 2
+                });
             
-            // Alarm verilerini notification ID ile birlikte sakla
-            await chrome.storage.local.set({
-                [`notification-${notificationId}`]: {
-                    asin: asin,
-                    alarmData: alarmData,
-                    timestamp: Date.now()
-                }
-            });
+                // Alarm verilerini notification ID ile birlikte sakla
+                await chrome.storage.local.set({
+                    [`notification-${notificationId}`]: {
+                        asin: asin,
+                        alarmData: alarmData,
+                        timestamp: Date.now()
+                    }
+                });
+            
+            } catch (error) {
+                console.error('Bildirim gösterilemedi:', error);
+            }
             
             // İsteğe bağlı: Alarm'ı tekrar kur (tekrarlanan alarmlar için)
             if (alarmData.repeat) {
@@ -89,8 +96,11 @@ chrome.alarms.onAlarm.addListener(async (alarm) => {
                 alarmData.scheduledTime = nextAlarmTime.getTime();
                 await chrome.storage.local.set({ [alarmKey]: alarmData });
             } else {
-                // Tek seferlik alarm ise sil
-                await chrome.storage.local.remove([alarmKey]);
+                // Tek seferlik alarm: kaydı silme, "çaldı" olarak işaretle ki
+                // alarm geçmişinde kalsın (2.8'de siliniyordu, geçmişten kayboluyordu).
+                alarmData.fired = true;
+                alarmData.firedAt = Date.now();
+                await chrome.storage.local.set({ [alarmKey]: alarmData });
             }
         }
     }
@@ -248,7 +258,12 @@ async function migrateLegacyKeys() {
         update[legacyRecordKey] = legacyRecords;
         update['backup-pre-2.9'] = backup;
     }
-    // Write the new data first; remove old keys only after the write succeeded.
+    // Write the new data (legacy bucket + backup + done-flag) in ONE set() call
+    // first; old keys are removed only after that write succeeded. If the write
+    // fails (e.g. the backup would exceed the storage quota) it throws, nothing
+    // is deleted, the flag is not set and the migration is retried on the next
+    // start. Keys are only ever matched by UND_isLegacyBase64Key (base64 of a
+    // URL scheme), so lower-case ASIN keys from old imports are never touched.
     await chrome.storage.local.set(update);
     if (keysToRemove.length > 0) {
         await chrome.storage.local.remove(keysToRemove);

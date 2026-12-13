@@ -1,3 +1,5 @@
 * text=auto
 *.png binary
 *.min.js -text -diff linguist-vendored
+# Tests are not part of the store package (git archive)
+tests/ export-ignore

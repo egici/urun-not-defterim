@@ -128,6 +128,10 @@ document.addEventListener('DOMContentLoaded', () => {
                 showStatus('Not başarıyla kaydedildi!', 'success');
                 noteInput.value = '';
                 loadNoteHistory(currentAsin);
+            }).catch((error) => {
+                console.error('Not kaydedilemedi:', error);
+                // Not metni kutuda kalır, kullanıcı tekrar deneyebilir.
+                showStatus(storageErrorMessage('Not kaydedilemedi', error), 'error');
             });
         }
     });
@@ -172,11 +176,6 @@ document.addEventListener('DOMContentLoaded', () => {
                 pageType: 'web-page' // Web sayfası olduğunu belirt
             };
 
-            // Alarm kur (naming scheme değişmedi, geriye uyumluluk için)
-            chrome.alarms.create(`product-reminder-${currentAsin}`, {
-                when: alarmDateTime.getTime()
-            });
-
             // Alarm bilgilerini unified storage'a kaydet
             const alarmRecord = {
                 type: 'alarm',
@@ -195,7 +194,12 @@ document.addEventListener('DOMContentLoaded', () => {
             
             // Geriye uyumluluk için eski alarm storage'ını da kaydet
             const alarmKey = `alarm-${currentAsin}`;
-            await chrome.storage.local.set({ [alarmKey]: alarmData });
+            await storageSet({ [alarmKey]: alarmData });
+
+            // Alarmı ancak veriler kaydedildikten sonra kur (naming scheme değişmedi).
+            await chrome.alarms.create(`product-reminder-${currentAsin}`, {
+                when: alarmDateTime.getTime()
+            });
 
             showStatus('Alarm başarıyla kuruldu!', 'success');
             
@@ -211,7 +215,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
         } catch (error) {
             console.error('Alarm kurulurken hata:', error);
-            showStatus('Alarm kurulurken hata oluştu!', 'error');
+            showStatus(storageErrorMessage('Alarm kurulamadı', error), 'error');
         }
     });
 
@@ -234,44 +238,7 @@ document.addEventListener('DOMContentLoaded', () => {
         });
     }
 
-    // Birleşik veri depolama sistemi fonksiyonları
-    function getUnifiedRecords(asin) {
-        return new Promise((resolve) => {
-            const recordKey = `records-${asin}`;
-            chrome.storage.local.get([recordKey], (result) => {
-                resolve(result[recordKey] || []);
-            });
-        });
-    }
-    
-    // Bu fonksiyon global scope'a taşındı
-    
-    function updateRecordInUnifiedStorage(asin, recordId, updatedRecord) {
-        return new Promise((resolve) => {
-            const recordKey = `records-${asin}`;
-            chrome.storage.local.get([recordKey], (result) => {
-                const records = result[recordKey] || [];
-                const index = records.findIndex(r => r.id === recordId);
-                if (index !== -1) {
-                    records[index] = { ...records[index], ...updatedRecord };
-                    chrome.storage.local.set({ [recordKey]: records }, resolve);
-                } else {
-                    resolve();
-                }
-            });
-        });
-    }
-    
-    function deleteRecordFromUnifiedStorage(asin, recordId) {
-        return new Promise((resolve) => {
-            const recordKey = `records-${asin}`;
-            chrome.storage.local.get([recordKey], (result) => {
-                const records = result[recordKey] || [];
-                const updatedRecords = records.filter(r => r.id !== recordId);
-                chrome.storage.local.set({ [recordKey]: updatedRecords }, resolve);
-            });
-        });
-    }
+    // Birleşik veri depolama fonksiyonları dosyanın sonunda (global) tanımlı.
 
     // Tüm verileri (notlar + dosya bilgileri + alarmlar) yükle
     function loadNoteHistory(asin) {
@@ -316,7 +283,7 @@ document.addEventListener('DOMContentLoaded', () => {
                             <div class="note-content">
                                 ${escapeHTML(`${icon} ${content}`)}
                             </div>
-                            <button class="delete-note-btn" data-record-id="${record.id}" data-type="${record.type}">🗑️</button>
+                            <button class="delete-note-btn" data-record-id="${escapeAttr(record.id)}" data-type="${escapeAttr(record.type)}">🗑️</button>
                         `
                     });
                 });
@@ -334,7 +301,7 @@ document.addEventListener('DOMContentLoaded', () => {
                             <div class="note-content">
                                 ${escapeHTML(`📝 ${note.tarih}: ${note.not}`)}
                             </div>
-                            <button class="delete-note-btn" data-record-id="${note.id || index}" data-type="legacy-note">🗑️</button>
+                            <button class="delete-note-btn" data-record-id="${escapeAttr(note.id || index)}" data-type="legacy-note">🗑️</button>
                         `
                     });
                 });
@@ -392,11 +359,13 @@ document.addEventListener('DOMContentLoaded', () => {
                     noteHistory.appendChild(li);
                 });
 
-                // Kayıt silme butonları için event listener
-                document.querySelectorAll('.delete-note-btn').forEach(btn => {
+                // Kayıt silme butonları: yalnızca bu listedeki butonlar (eski
+                // sürümden taşınan kayıtlar listesinin kendi dinleyicisi var).
+                noteHistory.querySelectorAll('.delete-note-btn').forEach(btn => {
                     btn.addEventListener('click', (e) => {
-                        const recordId = parseInt(e.target.dataset.recordId);
-                        const recordType = e.target.dataset.type;
+                        const raw = e.currentTarget.dataset.recordId;
+                        const recordId = /^\d+$/.test(raw) ? Number(raw) : raw;
+                        const recordType = e.currentTarget.dataset.type;
                         deleteRecord(recordId, recordType, asin);
                     });
                 });
@@ -428,19 +397,19 @@ document.addEventListener('DOMContentLoaded', () => {
                     const updatedNotes = notes.filter((note, index) => {
                         return (note.id || index) != recordId;
                     });
-                    chrome.storage.local.set({ [noteKey]: updatedNotes }, () => {
+                    storageSet({ [noteKey]: updatedNotes }).then(() => {
                         showStatus(`${typeName.charAt(0).toUpperCase() + typeName.slice(1)} silindi!`, 'success');
                         loadNoteHistory(asin);
-                    });
+                    }).catch(error => showStatus(storageErrorMessage('Silinemedi', error), 'error'));
                 });
             } else if (recordType === 'legacy-alarm') {
                 // Eski alarm sisteminden sil
                 chrome.alarms.clear(`product-reminder-${asin}`);
-                chrome.storage.local.remove(`alarm-${asin}`, () => {
+                storageRemove(`alarm-${asin}`).then(() => {
                     showStatus(`${typeName.charAt(0).toUpperCase() + typeName.slice(1)} silindi!`, 'success');
                     loadNoteHistory(asin);
                     loadActiveAlarms(asin);
-                });
+                }).catch(error => showStatus(storageErrorMessage('Silinemedi', error), 'error'));
             } else if (recordType === 'legacy-file') {
                 // Eski dosya verisini sil (uploadedFileData'dan)
                 chrome.storage.local.get(['uploadedFileData'], (result) => {
@@ -450,10 +419,10 @@ document.addEventListener('DOMContentLoaded', () => {
                             !row[fileData.asinColumn] || row[fileData.asinColumn].toString().trim() !== asin.trim()
                         );
                         fileData.data = updatedData;
-                        chrome.storage.local.set({ 'uploadedFileData': fileData }, () => {
+                        storageSet({ 'uploadedFileData': fileData }).then(() => {
                             showStatus(`${typeName.charAt(0).toUpperCase() + typeName.slice(1)} silindi!`, 'success');
                             loadNoteHistory(asin);
-                        });
+                        }).catch(error => showStatus(storageErrorMessage('Silinemedi', error), 'error'));
                     }
                 });
             } else {
@@ -469,7 +438,7 @@ document.addEventListener('DOMContentLoaded', () => {
                     if (recordType === 'alarm') {
                         loadActiveAlarms(asin);
                     }
-                });
+                }).catch(error => showStatus(storageErrorMessage('Silinemedi', error), 'error'));
             }
         }
     }
@@ -481,7 +450,8 @@ document.addEventListener('DOMContentLoaded', () => {
             alarmList.innerHTML = '';
             const alarmData = result[alarmKey];
             
-            if (alarmData) {
+            // Çalmış tek seferlik alarmlar yalnızca geçmişte görünür.
+            if (alarmData && !alarmData.fired) {
                 const alarmDate = new Date(alarmData.scheduledTime);
                 const li = document.createElement('li');
                 li.className = 'alarm-item';
@@ -491,7 +461,7 @@ document.addEventListener('DOMContentLoaded', () => {
                         <br>${escapeHTML(alarmData.note || 'Not yok')}
                         ${alarmData.repeat ? ' (Tekrarlanacak)' : ' (Tek seferlik)'}
                     </div>
-                    <button class="delete-alarm-btn" data-asin="${escapeHTML(asin)}">❌</button>
+                    <button class="delete-alarm-btn" data-asin="${escapeAttr(asin)}">❌</button>
                 `;
                 alarmList.appendChild(li);
 
@@ -510,10 +480,10 @@ document.addEventListener('DOMContentLoaded', () => {
         if (confirm('Bu alarmı iptal etmek istediğinizden emin misiniz?')) {
             chrome.alarms.clear(`product-reminder-${asin}`);
             const alarmKey = `alarm-${asin}`;
-            chrome.storage.local.remove([alarmKey], () => {
+            storageRemove([alarmKey]).then(() => {
                 showStatus('Alarm iptal edildi!', 'success');
                 loadActiveAlarms(asin);
-            });
+            }).catch(error => showStatus(storageErrorMessage('Alarm iptal edilemedi', error), 'error'));
         }
     }
 
@@ -552,28 +522,9 @@ document.addEventListener('DOMContentLoaded', () => {
                             let content = record.content || '';
                             let date = '';
                             
-                            // Not içeriğinden sadece gerçek notu çıkar
-                            let cleanNote = content;
-                            if (content.includes('| Not: ')) {
-                                // "Kullanıcı: ... | Tarih: ... | Not: gerçek not" formatından sadece notu al
-                                const notParts = content.split('| Not: ');
-                                if (notParts.length > 1) {
-                                    cleanNote = notParts[notParts.length - 1]; // Son kısmı al
-                                }
-                            } else if (content.includes(': ')) {
-                                // "Sütun: değer | Sütun2: değer2" formatından sadece değerleri al
-                                const parts = content.split(' | ');
-                                const noteParts = [];
-                                parts.forEach(part => {
-                                    if (part.includes(': ')) {
-                                        const [key, value] = part.split(': ', 2);
-                                        if (value && value.trim()) {
-                                            noteParts.push(value.trim());
-                                        }
-                                    }
-                                });
-                                cleanNote = noteParts.join(' ') || content;
-                            }
+                            // Notun tam metni dışa aktarılır. (2.9 öncesi "Fiyat: 25" gibi
+                            // notları ":" işaretinden bölüp yalnızca "25" yazıyordu.)
+                            const cleanNote = String(content);
                             
                             // Duplicate check için unique key oluştur
                             const uniqueKey = `${asin}|${record.id}|${cleanNote.trim()}`;
@@ -770,7 +721,7 @@ function loadAlarmHistory() {
                     const alarmData = items[key];
                     
                     if (alarmData && alarmData.scheduledTime) {
-                        if (alarmIds.includes(alarmId) && alarmData.scheduledTime > now) {
+                        if (!alarmData.fired && alarmIds.includes(alarmId) && alarmData.scheduledTime > now) {
                             // Aktif alarm
                             activeAlarms.push({ id: alarmId, ...alarmData });
                         } else {
@@ -816,7 +767,7 @@ function updateAlarmList(container, alarms, type) {
             minute: '2-digit' 
         });
         
-        const title = alarm.productTitle || `ASIN: ${alarm.asin}`;
+        const title = (alarm.productTitle || `ASIN: ${alarm.asin}`) + (alarm.fired ? ' (çaldı)' : '');
         const truncatedTitle = title.length > 50 ? title.substring(0, 47) + '...' : title;
         
         alarmItem.innerHTML = `
@@ -828,7 +779,7 @@ function updateAlarmList(container, alarms, type) {
                 </div>
             </div>
             <div class="alarm-actions">
-                ${type === 'active' ? `<button class="delete-alarm-btn" data-alarm-id="${alarm.id}">🗑️</button>` : ''}
+                ${type === 'active' ? `<button class="delete-alarm-btn" data-alarm-id="${escapeAttr(alarm.id)}">🗑️</button>` : ''}
             </div>
         `;
         
@@ -910,11 +861,11 @@ function deleteAlarmFromHistory(alarmId) {
         chrome.alarms.clear(`product-reminder-${alarmId}`);
         
         // Storage'dan sil
-        chrome.storage.local.remove(`alarm-${alarmId}`, () => {
+        storageRemove(`alarm-${alarmId}`).then(() => {
             // Listeyi yenile
             loadAlarmHistory();
             showStatus('Alarm başarıyla silindi!', 'success');
-        });
+        }).catch(error => showStatus(storageErrorMessage('Alarm silinemedi', error), 'error'));
     }
 }
 
@@ -940,12 +891,22 @@ function clearPastAlarms() {
             }
             
             // Geçmiş alarmları sil
-            chrome.storage.local.remove(keysToRemove, () => {
+            storageRemove(keysToRemove).then(() => {
                 loadAlarmHistory();
                 showStatus(`${keysToRemove.length} geçmiş alarm silindi!`, 'success');
-            });
+            }).catch(error => showStatus(storageErrorMessage('Alarmlar silinemedi', error), 'error'));
         });
     }
+}
+
+// Attribute values: escape quotes too (textContent->innerHTML does not).
+function escapeAttr(value) {
+    return String(value == null ? '' : value)
+        .replace(/&/g, '&amp;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;');
 }
 
 function escapeHtml(text) {
@@ -1136,7 +1097,32 @@ function setupColumnSelection() {
 // Aynı ASIN'den birden fazla satır varsa hepsi saklanır (aynı ürüne eklenir).
 // 2.8'de satırlar paralel get/set ile yazılıyordu: aynı ASIN'li satırlardan
 // yalnızca biri kalıyor ama mesaj hepsini sayıyordu.
+//
+// Eklentinin kendi dışa aktarma dosyası (Kullanıcı, ASIN, Tarih, Not) geri
+// yüklenirken "Not" sütunu not metni olarak AYNEN geri yüklenir.
+// Sayımlar yalnızca gerçekten kaydedilen satırları içerir.
+const EXPORT_HEADERS = ['Kullanıcı', 'ASIN', 'Tarih', 'Not'];
+
+function normalizeHeader(name) {
+    return String(name == null ? '' : name).replace(/^\uFEFF/, '').trim();
+}
+
+function isOwnExportFormat(rows) {
+    if (!rows.length) return false;
+    const headers = Object.keys(rows[0]).map(normalizeHeader);
+    return EXPORT_HEADERS.every(h => headers.includes(h)) && headers.length === EXPORT_HEADERS.length;
+}
+
 async function importFileRows(rows, asinColumn) {
+    // BOM / boşluk içeren başlıkları normalize et.
+    rows = rows.map(row => {
+        const out = {};
+        for (const key in row) out[normalizeHeader(key)] = row[key];
+        return out;
+    });
+    asinColumn = normalizeHeader(asinColumn);
+    const ownExport = isOwnExportFormat(rows);
+    if (ownExport) asinColumn = 'ASIN';
     const validRows = rows.filter(row => {
         const asinValue = row[asinColumn];
         return asinValue !== undefined && asinValue !== null && stripCsvGuard(asinValue).trim();
@@ -1144,36 +1130,70 @@ async function importFileRows(rows, asinColumn) {
     const groups = new Map();
     const baseId = Date.now();
     validRows.forEach((row, index) => {
-        const asin = stripCsvGuard(row[asinColumn]).trim();
-        let noteContent = '';
-        for (const key in row) {
-            if (key !== asinColumn && row[key] !== undefined && row[key] !== null && row[key].toString().trim()) {
-                noteContent += `${key}: ${stripCsvGuard(row[key])} | `;
+        const asin = UND_normalizeAsin(stripCsvGuard(row[asinColumn]));
+        const now = new Date();
+        let record;
+        if (ownExport) {
+            const dateText = stripCsvGuard(row['Tarih']);
+            record = {
+                type: 'note',
+                content: stripCsvGuard(row['Not']),
+                date: now.toISOString(),
+                displayDate: dateText || now.toLocaleString('tr-TR', { dateStyle: 'short', timeStyle: 'medium' }),
+                id: baseId + index,
+                importedFrom: 'csv-export'
+            };
+        } else {
+            let noteContent = '';
+            for (const key in row) {
+                if (key !== asinColumn && row[key] !== undefined && row[key] !== null && row[key].toString().trim()) {
+                    noteContent += `${key}: ${stripCsvGuard(row[key])} | `;
+                }
             }
+            noteContent = noteContent.replace(/ \| $/, '');
+            record = {
+                type: 'file',
+                content: noteContent || 'Dosya verisi',
+                date: now.toISOString(),
+                displayDate: now.toLocaleString('tr-TR', { dateStyle: 'short', timeStyle: 'medium' }),
+                id: baseId + index,
+                asin: asin
+            };
         }
-        noteContent = noteContent.replace(/ \| $/, '');
-        const fileRecord = {
-            type: 'file',
-            content: noteContent || 'Dosya verisi',
-            date: new Date().toISOString(),
-            displayDate: new Date().toLocaleString('tr-TR', { dateStyle: 'short', timeStyle: 'medium' }),
-            id: baseId + index,
-            asin: asin
-        };
+        if (!record.content) return;
         if (!groups.has(asin)) groups.set(asin, []);
-        groups.get(asin).push(fileRecord);
+        groups.get(asin).push(record);
     });
-    // Her anahtar için tek okuma/yazma, sırayla.
+    // Her anahtar için tek okuma/yazma, sırayla. Yazılamayan ürünler sayılmaz.
+    let savedRows = 0, savedProducts = 0, failedRows = 0;
+    let lastError = null;
     for (const [asin, records] of groups) {
-        await addRecordsToUnifiedStorage(asin, records);
+        try {
+            await addRecordsToUnifiedStorage(asin, records);
+            savedRows += records.length;
+            savedProducts++;
+        } catch (error) {
+            console.error('İçe aktarma: kaydedilemedi', asin, error);
+            failedRows += records.length;
+            lastError = error;
+        }
     }
-    return { rows: validRows.length, products: groups.size, skipped: rows.length - validRows.length };
+    return {
+        rows: savedRows,
+        products: savedProducts,
+        skipped: rows.length - validRows.length,
+        failed: failedRows,
+        error: lastError
+    };
 }
 
 function importResultMessage(result) {
     let msg = `${result.rows} satır kaydedildi (${result.products} farklı ürün/sayfa).`;
     if (result.skipped > 0) {
         msg += ` ${result.skipped} satır ASIN boş olduğu için atlandı.`;
+    }
+    if (result.failed > 0) {
+        msg += ' ' + storageErrorMessage(`${result.failed} satır KAYDEDİLEMEDİ`, result.error);
     }
     return msg;
 }
@@ -1202,6 +1222,12 @@ async function autoProcessFile(asinColumn) {
     
     try {
         const result = await importFileRows(uploadedFileData || [], asinColumn);
+        if (result.failed > 0) {
+            fileStatus.textContent = '❌ ' + importResultMessage(result);
+            fileStatus.className = 'error';
+            resetFileForm();
+            return;
+        }
         if (result.rows === 0) {
             fileStatus.textContent = 'Dosyada geçerli ASIN bulunamadı!';
             fileStatus.className = 'error';
@@ -1324,11 +1350,11 @@ function saveUserName() {
         return;
     }
     
-    chrome.storage.local.set({ userName: userName }, () => {
+    storageSet({ userName: userName }).then(() => {
         showStatus('İsminiz kaydedildi!', 'success');
         loadUserName();
         // Input'u temizleme, loadUserName() zaten gizleyecek
-    });
+    }).catch(error => showStatus(storageErrorMessage('İsim kaydedilemedi', error), 'error'));
 }
 
 function getUserName() {
@@ -1339,36 +1365,59 @@ function getUserName() {
     });
 }
 
+// chrome.storage yazma/silme: hata olursa (ör. depolama kotası doldu) Promise
+// reddedilir; çağıran yer başarı yerine hata mesajı gösterir.
+function storageSet(items) {
+    return new Promise((resolve, reject) => {
+        let result;
+        try {
+            result = chrome.storage.local.set(items);
+        } catch (error) {
+            reject(error);
+            return;
+        }
+        if (result && typeof result.then === 'function') {
+            result.then(() => {
+                if (chrome.runtime.lastError) reject(new Error(chrome.runtime.lastError.message));
+                else resolve();
+            }, reject);
+        } else {
+            resolve();
+        }
+    });
+}
+
+function storageRemove(keys) {
+    return Promise.resolve().then(() => chrome.storage.local.remove(keys));
+}
+
+function storageErrorMessage(prefix, error) {
+    const detail = error && error.message ? error.message : String(error || '');
+    if (/quota/i.test(detail)) {
+        return `${prefix}: tarayıcı depolama alanı dolu. Bazı eski kayıtları silip tekrar deneyin.`;
+    }
+    return `${prefix}: ${detail || 'bilinmeyen hata'}`;
+}
+
 // Global utility fonksiyonlar - Scope sorunu çözümü
 function addRecordToUnifiedStorage(asin, record) {
-    return new Promise((resolve) => {
-        const recordKey = `records-${asin}`;
-        chrome.storage.local.get([recordKey], (result) => {
-            const records = result[recordKey] || [];
-            records.unshift(record); // En yenisi başta
-            chrome.storage.local.set({ [recordKey]: records }, resolve);
-        });
-    });
+    return addRecordsToUnifiedStorage(asin, [record]);
 }
 
 function getUnifiedRecords(asin) {
     return new Promise((resolve) => {
         const recordKey = `records-${asin}`;
         chrome.storage.local.get([recordKey], (result) => {
-            resolve(result[recordKey] || []);
+            resolve(Array.isArray(result[recordKey]) ? result[recordKey] : []);
         });
     });
 }
 
-function deleteRecordFromUnifiedStorage(asin, recordId) {
-    return new Promise((resolve) => {
-        const recordKey = `records-${asin}`;
-        chrome.storage.local.get([recordKey], (result) => {
-            const records = result[recordKey] || [];
-            const updatedRecords = records.filter(r => r.id !== recordId);
-            chrome.storage.local.set({ [recordKey]: updatedRecords }, resolve);
-        });
-    });
+async function deleteRecordFromUnifiedStorage(asin, recordId) {
+    const recordKey = `records-${asin}`;
+    const records = await getUnifiedRecords(asin);
+    const updatedRecords = records.filter(r => String(r.id) !== String(recordId));
+    await storageSet({ [recordKey]: updatedRecords });
 }
 
 
@@ -1411,15 +1460,12 @@ function stripCsvGuard(value) {
 }
 
 // Birden fazla kaydı aynı anahtara tek okuma/yazma ile ekle (yarış koşulu yok).
-function addRecordsToUnifiedStorage(asin, newRecords) {
-    return new Promise((resolve) => {
-        const recordKey = `records-${asin}`;
-        chrome.storage.local.get([recordKey], (result) => {
-            const records = Array.isArray(result[recordKey]) ? result[recordKey] : [];
-            const merged = newRecords.slice().reverse().concat(records);
-            chrome.storage.local.set({ [recordKey]: merged }, resolve);
-        });
-    });
+// En yenisi başta. Yazma başarısız olursa Promise reddedilir.
+async function addRecordsToUnifiedStorage(asin, newRecords) {
+    const recordKey = `records-${asin}`;
+    const records = await getUnifiedRecords(asin);
+    const merged = newRecords.slice().reverse().concat(records);
+    await storageSet({ [recordKey]: merged });
 }
 
 // Eski sürümden taşınan ("records-legacy") kayıtları listele.
@@ -1451,10 +1497,10 @@ function loadLegacyRecords() {
                 if (!confirm('Bu kaydı silmek istediğinizden emin misiniz?')) return;
                 chrome.storage.local.get([recordKey], (res) => {
                     const left = (res[recordKey] || []).filter(r => String(r.id) !== String(record.id));
-                    chrome.storage.local.set({ [recordKey]: left }, () => {
+                    storageSet({ [recordKey]: left }).then(() => {
                         showStatus('Kayıt silindi!', 'success');
                         loadLegacyRecords();
-                    });
+                    }).catch(error => showStatus(storageErrorMessage('Kayıt silinemedi', error), 'error'));
                 });
             });
             li.append(text, del);
