@@ -16,8 +16,25 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         });
         return true;
     }
+    // A record was deleted: cancel the page's alarm ONLY if it belongs to
+    // that record (an older alarm record must not cancel the current alarm).
+    if (message.action === 'clearAlarmForRecord' && typeof message.asin === 'string' && message.record) {
+        clearAlarmForRecord(message.asin, message.record).then(
+            cleared => sendResponse({ cleared }),
+            error => sendResponse({ cleared: false, error: String(error && error.message || error) }));
+        return true;
+    }
     return false;
 });
+
+async function clearAlarmForRecord(key, record) {
+    const alarmKey = 'alarm-' + key;
+    const res = await chrome.storage.local.get([alarmKey]);
+    if (!UND_alarmBelongsToRecord(res[alarmKey], record)) return false;
+    await chrome.alarms.clear('product-reminder-' + key);
+    await chrome.storage.local.remove(alarmKey);
+    return true;
+}
 
 // Alarm tetiklendiğinde çalışır
 chrome.alarms.onAlarm.addListener(async (alarm) => {
@@ -172,11 +189,7 @@ async function showAlarmDetailsPopup(alarmData) {
 // Extension yüklendiğinde mevcut alarmları kontrol et
 chrome.runtime.onStartup.addListener(async () => {
     console.log('Extension başlatıldı, alarmlar kontrol ediliyor...');
-    try {
-        await migrateLegacyKeys();
-    } catch (error) {
-        console.error('Migration error (old data left untouched):', error);
-    }
+    await runDataMigrations();
     
     // Eski notification verilerini temizle (24 saat öncesinden)
     const items = await chrome.storage.local.get();
@@ -215,6 +228,18 @@ async function migrateLegacyKeys() {
     }
     const legacyRecordKey = 'records-' + UND_LEGACY_KEY;
     const legacyRecords = Array.isArray(items[legacyRecordKey]) ? items[legacyRecordKey].slice() : [];
+    // Records from different old keys can carry the same id (e.g. 111 under
+    // two keys). Ids in the legacy bucket must be unique, otherwise deleting
+    // one record would delete every record with that id.
+    const usedIds = new Set(legacyRecords.map(r => r && String(r.id)));
+    const uniqueId = (originalId, oldKey, index) => {
+        const base = (originalId !== undefined && originalId !== null && originalId !== '' ? String(originalId) : 'r' + index) +
+            '-' + UND_shortHash(oldKey);
+        let id = base, n = 1;
+        while (usedIds.has(id)) id = base + '-' + (n++);
+        usedIds.add(id);
+        return id;
+    };
     const backup = Object.assign({}, items['backup-pre-2.9'] || {});
     const keysToRemove = [];
     const migratedAt = new Date().toISOString();
@@ -233,7 +258,10 @@ async function migrateLegacyKeys() {
             value.forEach((entry, index) => {
                 if (!entry || typeof entry !== 'object') return;
                 if (prefix === 'records-') {
-                    legacyRecords.push(Object.assign({}, entry, { legacyKey: oldId, migratedAt }));
+                    legacyRecords.push(Object.assign({}, entry, {
+                        id: uniqueId(entry.id, key, index), originalId: entry.id === undefined ? null : entry.id,
+                        legacyKey: oldId, migratedAt
+                    }));
                 } else {
                     // 2.6-style note: { not, tarih, id }
                     const parsed = new Date(entry.tarih);
@@ -242,7 +270,8 @@ async function migrateLegacyKeys() {
                         content: String(entry.not || ''),
                         date: isNaN(parsed.getTime()) ? migratedAt : parsed.toISOString(),
                         displayDate: entry.tarih || '',
-                        id: entry.id || (Date.now() + index),
+                        id: uniqueId(entry.id, key, index),
+                        originalId: entry.id === undefined ? null : entry.id,
                         legacyKey: oldId,
                         migratedAt
                     });
@@ -272,12 +301,40 @@ async function migrateLegacyKeys() {
     return { moved, keys: keysToRemove };
 }
 
-chrome.runtime.onInstalled.addListener(async (details) => {
+// One-time pass for data migrated by an earlier 2.9 build, which kept the old
+// ids: give duplicate ids in the legacy bucket unique ids. Never deletes data;
+// if the write fails the flag stays unset and the pass is retried next start.
+const LEGACY_ID_DEDUPE_FLAG = 'legacy-ids-unique-2.9-done';
+
+async function dedupeLegacyIds() {
+    const legacyRecordKey = 'records-' + UND_LEGACY_KEY;
+    const items = await chrome.storage.local.get([LEGACY_ID_DEDUPE_FLAG, legacyRecordKey]);
+    if (items[LEGACY_ID_DEDUPE_FLAG]) return { skipped: true };
+    const update = { [LEGACY_ID_DEDUPE_FLAG]: { at: new Date().toISOString(), changed: 0 } };
+    if (Array.isArray(items[legacyRecordKey])) {
+        const { records, changed } = UND_uniqueRecordIds(items[legacyRecordKey], 'u');
+        update[LEGACY_ID_DEDUPE_FLAG].changed = changed;
+        if (changed > 0) update[legacyRecordKey] = records;
+    }
+    await chrome.storage.local.set(update);
+    return update[LEGACY_ID_DEDUPE_FLAG];
+}
+
+async function runDataMigrations() {
     try {
         await migrateLegacyKeys();
     } catch (error) {
         console.error('Migration error (old data left untouched):', error);
     }
+    try {
+        await dedupeLegacyIds();
+    } catch (error) {
+        console.error('Legacy id pass error (data left untouched):', error);
+    }
+}
+
+chrome.runtime.onInstalled.addListener(async (details) => {
+    await runDataMigrations();
     if (details.reason === 'install' || details.reason === 'update') {
         console.log('Extension kuruldu/güncellendi');
         

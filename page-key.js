@@ -15,7 +15,8 @@
 // leaked across sites. Those old keys are migrated by background.js
 // (see migrateLegacyKeys) into the "legacy" bucket.
 
-/* exported UND_getPageKey, UND_isLegacyBase64Key, UND_LEGACY_KEY, UND_describeKey, UND_isAmazonHost, UND_normalizeAsin */
+/* exported UND_getPageKey, UND_isLegacyBase64Key, UND_LEGACY_KEY, UND_describeKey, UND_isAmazonHost, UND_normalizeAsin,
+   UND_alarmBelongsToRecord, UND_removeOneRecord, UND_shortHash, UND_uniqueRecordIds */
 
 const UND_LEGACY_KEY = 'legacy';
 
@@ -126,4 +127,71 @@ function UND_describeKey(key) {
         return { kind: 'asin', label: key, openUrl: 'https://www.amazon.ca/dp/' + key };
     }
     return { kind: 'other', label: key, openUrl: null };
+}
+
+// ---------------------------------------------------------------------------
+// Alarm <-> record link.
+// A page key has at most ONE scheduled alarm ("alarm-<key>" in storage,
+// chrome alarm "product-reminder-<key>"; names unchanged for compatibility),
+// but its record list can hold older alarm records too. Deleting a record may
+// cancel the scheduled alarm only if that alarm was created for this record:
+// since 2.9 the alarm stores the record id ("recordId"); alarms created before
+// that are matched by their exact scheduled time.
+// ---------------------------------------------------------------------------
+function UND_alarmBelongsToRecord(alarmData, record) {
+    if (!alarmData || typeof alarmData !== 'object' || !record) return false;
+    if (alarmData.recordId !== undefined && alarmData.recordId !== null) {
+        return String(alarmData.recordId) === String(record.id);
+    }
+    return record.scheduledTime !== undefined && record.scheduledTime !== null &&
+        Number(alarmData.scheduledTime) === Number(record.scheduledTime);
+}
+
+// Remove exactly ONE record with the given id (several records may share an
+// id in old data). preferIndex: position the user clicked, used when it still
+// holds a record with that id. Returns { records, removed }.
+function UND_removeOneRecord(records, recordId, preferIndex) {
+    const list = Array.isArray(records) ? records.slice() : [];
+    let index = -1;
+    if (Number.isInteger(preferIndex) && list[preferIndex] && String(list[preferIndex].id) === String(recordId)) {
+        index = preferIndex;
+    } else {
+        index = list.findIndex(r => r && String(r.id) === String(recordId));
+    }
+    const removed = index >= 0 ? list.splice(index, 1)[0] : null;
+    return { records: list, removed };
+}
+
+// Short, stable, non-cryptographic hash (FNV-1a, base36) used to make ids unique.
+function UND_shortHash(text) {
+    let h = 0x811c9dc5;
+    const s = String(text);
+    for (let i = 0; i < s.length; i++) {
+        h ^= s.charCodeAt(i);
+        h = Math.imul(h, 0x01000193) >>> 0;
+    }
+    return h.toString(36).slice(0, 6);
+}
+
+// Give every record in the list a unique id; never drops a record. Records
+// whose id is already taken (or missing) get "<id>-<suffix>[-n]" and keep the
+// old id in "originalId". Returns { records, changed }.
+function UND_uniqueRecordIds(records, suffix) {
+    const used = new Set();
+    let changed = 0;
+    const out = (Array.isArray(records) ? records : []).map((record, index) => {
+        if (!record || typeof record !== 'object') return record;
+        const hasId = record.id !== undefined && record.id !== null && record.id !== '';
+        if (hasId && !used.has(String(record.id))) {
+            used.add(String(record.id));
+            return record;
+        }
+        const base = (hasId ? String(record.id) : 'r' + index) + '-' + (suffix || 'd');
+        let id = base, n = 1;
+        while (used.has(id)) id = base + '-' + (n++);
+        used.add(id);
+        changed++;
+        return Object.assign({}, record, { id, originalId: hasId ? record.id : null });
+    });
+    return { records: out, changed };
 }

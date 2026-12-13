@@ -68,7 +68,7 @@
             seen.add(uniq);
             items.push(item);
         };
-        data.records.forEach(record => {
+        data.records.forEach((record, index) => {
             let icon = '📄', title = 'Kayıt';
             let date = new Date(record.date);
             if (record.type === 'note') { icon = '📝'; title = 'Not'; }
@@ -80,6 +80,7 @@
             push({
                 type: record.type || 'record',
                 id: record.id,
+                index,
                 date,
                 heading: icon + ' ' + title + ' - ' + (record.displayDate || date.toLocaleString('tr-TR')),
                 text: cleanRecordContent(record.content, record.type)
@@ -202,7 +203,7 @@
             del.title = 'Sil';
             del.addEventListener('click', (e) => {
                 e.stopPropagation();
-                deleteRecord(item.id, item.type, key);
+                deleteRecord(item.id, item.type, key, item.index);
             });
             box.appendChild(del);
             modal.appendChild(box);
@@ -214,7 +215,7 @@
         shadow.append(styleNode(), overlay, modal);
     }
 
-    async function deleteRecord(recordId, recordType, key) {
+    async function deleteRecord(recordId, recordType, key, recordIndex) {
         const typeNames = {
             note: 'notu', alarm: 'alarmı', file: 'dosya verisini',
             'legacy-note': 'notu', 'legacy-file': 'dosya verisini', 'legacy-alarm': 'alarmı'
@@ -240,13 +241,18 @@
             chrome.runtime.sendMessage({ action: 'clearProductAlarm', asin: key }, () => void chrome.runtime.lastError);
             await chrome.storage.local.remove('alarm-' + key);
         } else {
+            // Remove exactly one record (old data may hold several with the same id).
             const recordKey = 'records-' + key;
             const res = await chrome.storage.local.get([recordKey]);
-            const records = (res[recordKey] || []).filter(r => String(r.id) !== String(recordId));
+            const { records, removed } = UND_removeOneRecord(res[recordKey] || [], recordId, recordIndex);
+            if (!removed) return openPanel();
             await chrome.storage.local.set({ [recordKey]: records });
             if (recordType === 'alarm') {
-                chrome.runtime.sendMessage({ action: 'clearProductAlarm', asin: key }, () => void chrome.runtime.lastError);
-                await chrome.storage.local.remove('alarm-' + key);
+                // The service worker cancels the page's alarm only if it was
+                // created for THIS record (not for a newer alarm on the page).
+                await new Promise(resolve => chrome.runtime.sendMessage(
+                    { action: 'clearAlarmForRecord', asin: key, record: { id: removed.id, scheduledTime: removed.scheduledTime } },
+                    () => { void chrome.runtime.lastError; resolve(); }));
             }
         }
         await openPanel();

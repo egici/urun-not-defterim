@@ -165,8 +165,10 @@ document.addEventListener('DOMContentLoaded', () => {
                 screenshot = await captureScreenshot();
             }
 
+            const recordId = Date.now();
             const alarmData = {
                 asin: currentAsin, // Artık bu herhangi bir sayfa tanımlayıcısı olabilir
+                recordId: recordId, // Bu alarmı oluşturan kayıt (kayıt silinince yalnızca kendi alarmı iptal edilir)
                 productTitle: currentProductTitle,
                 scheduledTime: alarmDateTime.getTime(),
                 note: alarmNote.value.trim(),
@@ -187,7 +189,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 repeat: alarmRepeat.checked,
                 screenshot: screenshot,
                 pageType: 'web-page',
-                id: Date.now()
+                id: recordId
             };
             
             await addRecordToUnifiedStorage(currentAsin, alarmRecord);
@@ -254,7 +256,7 @@ document.addEventListener('DOMContentLoaded', () => {
             
             // Birleşik sistemden kayıtları ekle
             if (unifiedRecords && unifiedRecords.length > 0) {
-                unifiedRecords.forEach(record => {
+                unifiedRecords.forEach((record, recordIndex) => {
                     let icon, content;
                     switch (record.type) {
                         case 'note':
@@ -283,7 +285,7 @@ document.addEventListener('DOMContentLoaded', () => {
                             <div class="note-content">
                                 ${escapeHTML(`${icon} ${content}`)}
                             </div>
-                            <button class="delete-note-btn" data-record-id="${escapeAttr(record.id)}" data-type="${escapeAttr(record.type)}">🗑️</button>
+                            <button class="delete-note-btn" data-record-id="${escapeAttr(record.id)}" data-record-index="${recordIndex}" data-type="${escapeAttr(record.type)}">🗑️</button>
                         `
                     });
                 });
@@ -366,7 +368,9 @@ document.addEventListener('DOMContentLoaded', () => {
                         const raw = e.currentTarget.dataset.recordId;
                         const recordId = /^\d+$/.test(raw) ? Number(raw) : raw;
                         const recordType = e.currentTarget.dataset.type;
-                        deleteRecord(recordId, recordType, asin);
+                        const rawIndex = e.currentTarget.dataset.recordIndex;
+                        const recordIndex = rawIndex === undefined ? undefined : Number(rawIndex);
+                        deleteRecord(recordId, recordType, asin, recordIndex);
                     });
                 });
             } else {
@@ -376,7 +380,7 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     // Kayıt silme fonksiyonu
-    function deleteRecord(recordId, recordType, asin) {
+    function deleteRecord(recordId, recordType, asin, recordIndex) {
         const typeNames = {
             'note': 'notu',
             'alarm': 'alarmı',
@@ -426,13 +430,13 @@ document.addEventListener('DOMContentLoaded', () => {
                     }
                 });
             } else {
-                // Birleşik sistemden sil
-                if (recordType === 'alarm') {
-                    chrome.alarms.clear(`product-reminder-${asin}`);
-                    chrome.storage.local.remove(`alarm-${asin}`);
-                }
-                
-                deleteRecordFromUnifiedStorage(asin, recordId).then(() => {
+                // Birleşik sistemden sil. Alarm kaydı silinirse sayfanın kurulu
+                // alarmı yalnızca bu kayda aitse iptal edilir: aynı sayfada eski
+                // bir alarm kaydını silmek güncel alarmı iptal etmemeli.
+                deleteRecordFromUnifiedStorage(asin, recordId, recordIndex).then(async (removed) => {
+                    if (recordType === 'alarm' && removed) {
+                        await clearAlarmForRecord(asin, removed);
+                    }
                     showStatus(`${typeName.charAt(0).toUpperCase() + typeName.slice(1)} silindi!`, 'success');
                     loadNoteHistory(asin);
                     if (recordType === 'alarm') {
@@ -1125,19 +1129,19 @@ async function importFileRows(rows, asinColumn) {
     if (ownExport) asinColumn = 'ASIN';
     const validRows = rows.filter(row => {
         const asinValue = row[asinColumn];
-        return asinValue !== undefined && asinValue !== null && stripCsvGuard(asinValue).trim();
+        return asinValue !== undefined && asinValue !== null && stripCsvGuard(asinValue, ownExport).trim();
     });
     const groups = new Map();
     const baseId = Date.now();
     validRows.forEach((row, index) => {
-        const asin = UND_normalizeAsin(stripCsvGuard(row[asinColumn]));
+        const asin = UND_normalizeAsin(stripCsvGuard(row[asinColumn], ownExport));
         const now = new Date();
         let record;
         if (ownExport) {
-            const dateText = stripCsvGuard(row['Tarih']);
+            const dateText = stripCsvGuard(row['Tarih'], true);
             record = {
                 type: 'note',
-                content: stripCsvGuard(row['Not']),
+                content: stripCsvGuard(row['Not'], true),
                 date: now.toISOString(),
                 displayDate: dateText || now.toLocaleString('tr-TR', { dateStyle: 'short', timeStyle: 'medium' }),
                 id: baseId + index,
@@ -1147,7 +1151,7 @@ async function importFileRows(rows, asinColumn) {
             let noteContent = '';
             for (const key in row) {
                 if (key !== asinColumn && row[key] !== undefined && row[key] !== null && row[key].toString().trim()) {
-                    noteContent += `${key}: ${stripCsvGuard(row[key])} | `;
+                    noteContent += `${key}: ${row[key]} | `;
                 }
             }
             noteContent = noteContent.replace(/ \| $/, '');
@@ -1413,11 +1417,25 @@ function getUnifiedRecords(asin) {
     });
 }
 
-async function deleteRecordFromUnifiedStorage(asin, recordId) {
+// Yalnızca TEK kaydı siler (eski verilerde aynı id'li birden fazla kayıt
+// olabilir; hepsi silinmemeli). Silinen kaydı döndürür.
+async function deleteRecordFromUnifiedStorage(asin, recordId, preferIndex) {
     const recordKey = `records-${asin}`;
     const records = await getUnifiedRecords(asin);
-    const updatedRecords = records.filter(r => String(r.id) !== String(recordId));
-    await storageSet({ [recordKey]: updatedRecords });
+    const result = UND_removeOneRecord(records, recordId, preferIndex);
+    if (!result.removed) return null;
+    await storageSet({ [recordKey]: result.records });
+    return result.removed;
+}
+
+// Sayfanın kurulu alarmını yalnızca silinen kayda aitse iptal et.
+async function clearAlarmForRecord(asin, record) {
+    const alarmKey = `alarm-${asin}`;
+    const res = await chrome.storage.local.get([alarmKey]);
+    if (!UND_alarmBelongsToRecord(res[alarmKey], record)) return false;
+    await chrome.alarms.clear(`product-reminder-${asin}`);
+    await storageRemove([alarmKey]);
+    return true;
 }
 
 
@@ -1444,19 +1462,24 @@ function showStatus(message, type) {
 }
 
 // CSV/Excel formül enjeksiyonunu engelle: = + - @ TAB CR ile başlayan
-// hücrelerin başına tek tırnak ekle (OWASP önerisi).
+// hücrelerin başına tek tırnak ekle (OWASP önerisi). Zaten tek tırnakla
+// başlayan hücreye de bir koruma tırnağı eklenir; böylece içe aktarmada baştaki
+// TEK tırnağı her zaman silmek metni birebir geri verir ("'=ABC" -> "''=ABC"
+// -> "'=ABC"). Önceden "'=ABC" değişmeden yazılıp "=ABC" olarak dönüyordu.
 function csvSafeCell(value) {
     let text = value === undefined || value === null ? '' : String(value);
-    if (/^[=+\-@\t\r]/.test(text)) {
+    if (/^[=+\-@\t\r']/.test(text)) {
         text = "'" + text;
     }
     return '"' + text.replace(/"/g, '""') + '"';
 }
 
-// İçe aktarmada, dışa aktarırken eklenen koruma tırnağını geri al.
-function stripCsvGuard(value) {
+// İçe aktarmada, dışa aktarırken eklenen koruma tırnağını geri al: yalnızca
+// eklentinin kendi dışa aktarma dosyasında (Kullanıcı, ASIN, Tarih, Not) ve
+// baştaki tam olarak BİR tırnak. Başka dosyalardaki hücreler aynen alınır.
+function stripCsvGuard(value, ownExport) {
     const text = value === undefined || value === null ? '' : String(value);
-    return /^'[=+\-@\t\r]/.test(text) ? text.slice(1) : text;
+    return ownExport && text.startsWith("'") ? text.slice(1) : text;
 }
 
 // Birden fazla kaydı aynı anahtara tek okuma/yazma ile ekle (yarış koşulu yok).
@@ -1482,7 +1505,7 @@ function loadLegacyRecords() {
             return;
         }
         section.style.display = 'block';
-        records.forEach(record => {
+        records.forEach((record, index) => {
             const li = document.createElement('li');
             li.className = 'note-item';
             const text = document.createElement('div');
@@ -1496,7 +1519,8 @@ function loadLegacyRecords() {
             del.addEventListener('click', () => {
                 if (!confirm('Bu kaydı silmek istediğinizden emin misiniz?')) return;
                 chrome.storage.local.get([recordKey], (res) => {
-                    const left = (res[recordKey] || []).filter(r => String(r.id) !== String(record.id));
+                    // Yalnızca tıklanan kaydı sil (aynı id'li başka kayıtlar kalır).
+                    const left = UND_removeOneRecord(res[recordKey] || [], record.id, index).records;
                     storageSet({ [recordKey]: left }).then(() => {
                         showStatus('Kayıt silindi!', 'success');
                         loadLegacyRecords();

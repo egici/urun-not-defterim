@@ -131,6 +131,8 @@ with sync_playwright() as p:
             {'type': 'note', 'content': 'ESKI-HTTPS-NOTU (site bilinmiyor)', 'date': '2026-11-01T10:00:00.000Z', 'displayDate': '01.11.2026 13:00:00', 'id': 111},
             {'type': 'note', 'content': 'ESKI-IKINCI-NOT', 'date': '2026-11-02T10:00:00.000Z', 'displayDate': '02.11.2026 13:00:00', 'id': 112}],
         'note-aHR0cDovL3': [{'not': 'COK-ESKI-NOT', 'tarih': '01.01.2025 10:00:00', 'id': 5}],
+        # same id (111) as a record under another old key -> must get a unique id
+        'records-aHR0cDovL3': [{'type': 'note', 'content': 'ESKI-HTTP-AYNI-ID', 'date': '2026-11-04T10:00:00.000Z', 'displayDate': '04.11.2026 13:00:00', 'id': 111}],
         'alarm-aHR0cHM6Ly': {'asin': 'aHR0cHM6Ly', 'productTitle': 'Eski alarm', 'scheduledTime': 4102444800000, 'note': 'eski alarm notu'},
         'records-B0OLDASIN1': [{'type': 'note', 'content': 'ASIN-NOTU-KORUNMALI', 'date': '2026-11-03T10:00:00.000Z', 'id': 113}],
         # imported earlier with a lower-case ASIN: looks like base64 but is not a URL prefix -> must stay
@@ -171,8 +173,8 @@ with sync_playwright() as p:
     contents = sorted(r.get('content') for r in legacy)
     check('c1_upgraded_to_2.9', v_new == '2.9', v_new)
     check('c2_migration_moved_old_records_to_legacy',
-          contents == sorted(['ESKI-HTTPS-NOTU (site bilinmiyor)', 'ESKI-IKINCI-NOT', 'COK-ESKI-NOT'])
-          and 'records-aHR0cHM6Ly' not in after and 'note-aHR0cDovL3' not in after,
+          contents == sorted(['ESKI-HTTPS-NOTU (site bilinmiyor)', 'ESKI-IKINCI-NOT', 'COK-ESKI-NOT', 'ESKI-HTTP-AYNI-ID'])
+          and 'records-aHR0cHM6Ly' not in after and 'note-aHR0cDovL3' not in after and 'records-aHR0cDovL3' not in after,
           {'legacy': contents, 'flag': after.get('migration-2.9-done')})
     check('c3_backup_and_untouched_data',
           after.get('backup-pre-2.9', {}).get('records-aHR0cHM6Ly') == seed['records-aHR0cHM6Ly']
@@ -184,6 +186,14 @@ with sync_playwright() as p:
           and 'records-b0lowasin1' not in after.get('backup-pre-2.9', {})
           and not any('KUCUK-HARF-ASIN' in str(r.get('content')) for r in legacy),
           {'kept': after.get('records-b0lowasin1'), 'flag': after.get('migration-2.9-done')})
+    legacy_ids = [str(r.get('id')) for r in legacy]
+    by_content = {r.get('content'): r for r in legacy}
+    check('c8_migration_assigns_unique_ids',
+          len(legacy_ids) == 4 and len(set(legacy_ids)) == 4
+          and by_content['ESKI-HTTPS-NOTU (site bilinmiyor)'].get('originalId') == 111
+          and by_content['ESKI-HTTP-AYNI-ID'].get('originalId') == 111
+          and by_content['ESKI-HTTPS-NOTU (site bilinmiyor)']['id'] != by_content['ESKI-HTTP-AYNI-ID']['id'],
+          legacy_ids)
     ver_text = extpage.inner_text('#extVersion') if extpage.query_selector('#extVersion') else None
     check('w1_welcome_shows_manifest_version', ver_text == v_new, ver_text)
     # idempotent: run again
@@ -192,7 +202,26 @@ with sync_playwright() as p:
     time.sleep(2)
     extpage = ctx.new_page(); extpage.goto('chrome-extension://%s/welcome.html' % ext_id); time.sleep(1); sw = PageAsSW(extpage)
     again = sw.evaluate("chrome.storage.local.get('records-legacy')")
-    check('c4_migration_idempotent', len(again['records-legacy']) == 3, len(again['records-legacy']))
+    check('c4_migration_idempotent', len(again['records-legacy']) == 4, len(again['records-legacy']))
+
+    # Data migrated by an earlier 2.9 build kept duplicate ids: the one-time
+    # id pass must make them unique without dropping anything.
+    dup_legacy = again['records-legacy'] + [dict(again['records-legacy'][0], content='KOPYA-AYNI-ID'),
+                                             dict(again['records-legacy'][0], content='KOPYA-AYNI-ID-2')]
+    sw.evaluate('d => chrome.storage.local.set(d)', {'records-legacy': dup_legacy})
+    sw.evaluate("chrome.storage.local.remove('legacy-ids-unique-2.9-done')")
+    waker.evaluate('id => new Promise(r => chrome.developerPrivate.reload(id, {failQuietly: false}, () => r(1)))', ext_id)
+    time.sleep(2)
+    extpage = ctx.new_page(); extpage.goto('chrome-extension://%s/welcome.html' % ext_id); time.sleep(1); sw = PageAsSW(extpage)
+    dd = sw.evaluate("chrome.storage.local.get(['records-legacy', 'legacy-ids-unique-2.9-done'])")
+    dd_ids = [str(r['id']) for r in dd['records-legacy']]
+    check('c9_existing_duplicate_ids_made_unique_no_data_lost',
+          len(dd_ids) == 6 and len(set(dd_ids)) == 6
+          and sorted(r['content'] for r in dd['records-legacy']) == sorted(r['content'] for r in dup_legacy)
+          and (dd.get('legacy-ids-unique-2.9-done') or {}).get('changed') == 2,
+          {'ids': dd_ids, 'flag': dd.get('legacy-ids-unique-2.9-done')})
+    # restore the 4 migrated records for the following tests
+    sw.evaluate('d => chrome.storage.local.set(d)', {'records-legacy': again['records-legacy']})
 
     pages = []
     popup = ctx.new_page(); pages.append(popup)
@@ -294,7 +323,12 @@ with sync_playwright() as p:
     ROUNDTRIP = [
         {'type': 'note', 'content': 'Fiyat: 25', 'date': '2026-12-01T10:00:00.000Z', 'displayDate': 'r1', 'id': 21},
         {'type': 'note', 'content': 'Satır 1, "alıntı" var\nSatır 2: değer | Not: x', 'date': '2026-12-01T10:00:01.000Z', 'displayDate': 'r2', 'id': 22},
-        {'type': 'file', 'content': 'Fiyat: 10 | Yorum: ilk satir', 'date': '2026-12-01T10:00:02.000Z', 'displayDate': 'r3', 'id': 23}]
+        {'type': 'file', 'content': 'Fiyat: 10 | Yorum: ilk satir', 'date': '2026-12-01T10:00:02.000Z', 'displayDate': 'r3', 'id': 23},
+        # a note that itself starts with the guard quote must survive the round trip
+        {'type': 'note', 'content': "'=ABC", 'date': '2026-12-01T10:00:03.000Z', 'displayDate': 'r4', 'id': 24},
+        {'type': 'note', 'content': '=ABC', 'date': '2026-12-01T10:00:04.000Z', 'displayDate': 'r5', 'id': 25},
+        {'type': 'note', 'content': "'normal", 'date': '2026-12-01T10:00:05.000Z', 'displayDate': 'r6', 'id': 26},
+        {'type': 'note', 'content': "'çok satırlı, \"tırnak\"\n'=ikinci satır", 'date': '2026-12-01T10:00:06.000Z', 'displayDate': "'r7", 'id': 27}]
     sw.evaluate("""chrome.storage.local.set({'records-B0FORMULA1': [
         {type:'note', content:'=HYPERLINK("http://evil","x")', date:new Date().toISOString(), displayDate:'d1', id: 10},
         {type:'note', content:'+cmd', date:new Date().toISOString(), displayDate:'d2', id: 11},
@@ -319,7 +353,14 @@ with sync_playwright() as p:
         fh.write(csv or '')
     parsed = list(__import__('csv').DictReader(io.StringIO((csv or '').lstrip('\ufeff'))))
     exported_rt = sorted(r['Not'] for r in parsed if r['ASIN'] == 'B0ROUNDTR1')
-    check('f3_csv_export_full_note_text', exported_rt == sorted(r['content'] for r in ROUNDTRIP), exported_rt)
+    import re as _re
+    guarded = lambda c: "'" + c if _re.match(r"^[=+\-@\t\r']", c) else c
+    check('f3_csv_export_full_note_text', exported_rt == sorted(guarded(r['content']) for r in ROUNDTRIP), exported_rt)
+    rt_lines = [l for l in (csv or '').splitlines() if 'B0ROUNDTR1' in l]
+    check('f5_csv_export_guards_leading_apostrophe',
+          any(l.endswith('"\'\'=ABC"') for l in rt_lines) and any(l.endswith('"\'=ABC"') for l in rt_lines)
+          and any(l.endswith('"\'\'normal"') for l in rt_lines) and any(l.endswith('"Fiyat: 25"') for l in rt_lines),
+          rt_lines)
 
     # ---------- (f) import duplicate ASIN ----------
     dup_csv = os.path.join(BASE, 'dup.csv')
@@ -366,8 +407,21 @@ with sync_playwright() as p:
     got_rt = sorted(r['content'] for r in st.get('records-B0ROUNDTR1', []))
     got_f = sorted(r['content'] for r in st.get('records-B0FORMULA1', []))
     want_f = sorted(['=HYPERLINK("http://evil","x")', '+cmd', '@SUM(A1)', '-2+3', 'normal note'])
-    check('f4_csv_round_trip_exact', got_rt == sorted(r['content'] for r in ROUNDTRIP) and got_f == want_f,
-          {'msg': msg, 'rt': got_rt, 'formula': got_f})
+    got_dates = sorted(r['displayDate'] for r in st.get('records-B0ROUNDTR1', []))
+    check('f4_csv_round_trip_exact', got_rt == sorted(r['content'] for r in ROUNDTRIP) and got_f == want_f
+          and got_dates == sorted(r['displayDate'] for r in ROUNDTRIP),
+          {'msg': msg, 'rt': got_rt, 'formula': got_f, 'dates': got_dates})
+
+    # Files NOT in the extension's own export format are taken as they are:
+    # a leading apostrophe is data there, not our guard.
+    foreign_csv = os.path.join(BASE, 'foreign.csv')
+    with open(foreign_csv, 'w', encoding='utf-8', newline='') as fh:
+        fh.write("ASIN,Yorum\nB0FOREIGN1,'=X\n")
+    popup.reload(); popup.wait_for_timeout(500)
+    popup.set_input_files('#fileInput', foreign_csv)
+    wait_status(popup)
+    fr = sw.evaluate("chrome.storage.local.get('records-B0FOREIGN1')").get('records-B0FOREIGN1', [])
+    check('f6_foreign_file_apostrophe_kept', [r['content'] for r in fr] == ["Yorum: '=X"], [r['content'] for r in fr])
 
     # ---------- popup bound to a fake current tab (storage errors, delete buttons) ----------
     FAKE_URL = 'https://shop.example/item/1'
@@ -437,6 +491,76 @@ with sync_playwright() as p:
     legacy_after2 = len(sw.evaluate("chrome.storage.local.get('records-legacy')").get('records-legacy', []))
     check('l2_page_note_delete_single_confirm', len(dialogs) == 1 and page_left == [] and legacy_after2 == legacy_after,
           {'dialogs': dialogs, 'left': page_left})
+
+    # ---------- duplicate ids: delete removes exactly the clicked record ----------
+    legacy_now = sw.evaluate("chrome.storage.local.get('records-legacy')").get('records-legacy', [])
+    sw.evaluate('d => chrome.storage.local.set(d)', {
+        'records-legacy': legacy_now + [
+            {'type': 'note', 'content': 'AYNI-ID-1', 'date': '2026-11-05T10:00:00.000Z', 'id': 'ayni'},
+            {'type': 'note', 'content': 'AYNI-ID-2', 'date': '2026-11-05T10:00:00.000Z', 'id': 'ayni'}],
+        'records-' + fake_key: [
+            {'type': 'note', 'content': 'SAYFA-AYNI-1', 'date': '2026-12-02T10:00:00.000Z', 'displayDate': 's1', 'id': 555},
+            {'type': 'note', 'content': 'SAYFA-AYNI-2', 'date': '2026-12-02T10:00:01.000Z', 'displayDate': 's2', 'id': 555}]})
+    p2.reload(); p2.wait_for_timeout(800)
+    dialogs.clear()
+    p2.locator('#legacyList li', has_text='AYNI-ID-2').locator('.delete-note-btn').click(); p2.wait_for_timeout(700)
+    lg = [r['content'] for r in sw.evaluate("chrome.storage.local.get('records-legacy')").get('records-legacy', [])]
+    p2.locator('#noteHistory li', has_text='SAYFA-AYNI-1').locator('.delete-note-btn').click(); p2.wait_for_timeout(700)
+    pg = [r['content'] for r in sw.evaluate('d => chrome.storage.local.get(d)', 'records-' + fake_key).get('records-' + fake_key, [])]
+    check('l3_duplicate_id_delete_removes_only_clicked',
+          'AYNI-ID-1' in lg and 'AYNI-ID-2' not in lg and len(lg) == len(legacy_now) + 1 and pg == ['SAYFA-AYNI-2'] and len(dialogs) == 2,
+          {'legacy': lg, 'page': pg, 'dialogs': dialogs})
+
+    # ---------- deleting an OLD alarm record must not cancel the current alarm ----------
+    T_OLD = int(time.time() * 1000) + 3600 * 1000
+    T_NEW = int(time.time() * 1000) + 7200 * 1000
+    def setup_alarms(alarm_data, recs):
+        sw.evaluate("""([k, a, recs, when]) => (async () => {
+            await chrome.storage.local.set({['alarm-' + k]: a, ['records-' + k]: recs});
+            await chrome.alarms.create('product-reminder-' + k, {when});
+            return 1; })()""", [fake_key, alarm_data, recs, T_NEW])
+        p2.reload(); p2.wait_for_timeout(800)
+    def alarm_state():
+        return sw.evaluate("""([k]) => (async () => ({
+            alarm: !!(await chrome.alarms.get('product-reminder-' + k)),
+            data: (await chrome.storage.local.get('alarm-' + k))['alarm-' + k] || null,
+            recs: ((await chrome.storage.local.get('records-' + k))['records-' + k] || []).map(r => r.content) }))()""", [fake_key])
+    old_rec = {'type': 'alarm', 'content': 'ESKI-ALARM-KAYDI', 'note': 'ESKI-ALARM-KAYDI', 'date': '2026-12-03T10:00:00.000Z', 'scheduledTime': T_OLD, 'id': 7001}
+    new_rec = {'type': 'alarm', 'content': 'YENI-ALARM-KAYDI', 'note': 'YENI-ALARM-KAYDI', 'date': '2026-12-03T11:00:00.000Z', 'scheduledTime': T_NEW, 'id': 7002}
+    setup_alarms({'asin': fake_key, 'productTitle': 'P', 'scheduledTime': T_NEW, 'note': 'YENI-ALARM-KAYDI', 'recordId': 7002}, [new_rec, old_rec])
+    p2.locator('#noteHistory li', has_text='ESKI-ALARM-KAYDI').locator('.delete-note-btn[data-type="alarm"]').click(); p2.wait_for_timeout(800)
+    st1 = alarm_state()
+    # content-script path: the service worker gets the deleted record and must refuse too
+    msg_resp = sw.evaluate("([k]) => chrome.runtime.sendMessage({action: 'clearAlarmForRecord', asin: k, record: {id: 7001, scheduledTime: %d}})" % T_OLD, [fake_key])
+    st1b = alarm_state()
+    check('a5_old_alarm_record_delete_keeps_current_alarm',
+          st1['alarm'] and st1['data'] and st1['data'].get('recordId') == 7002 and st1['recs'] == ['YENI-ALARM-KAYDI']
+          and msg_resp == {'cleared': False} and st1b['alarm'] and st1b['data'],
+          {'popup': st1, 'sw_msg': msg_resp, 'after_msg': st1b})
+    p2.locator('#noteHistory li', has_text='YENI-ALARM-KAYDI').locator('.delete-note-btn[data-type="alarm"]').click(); p2.wait_for_timeout(800)
+    st2 = alarm_state()
+    check('a6_own_alarm_record_delete_cancels_alarm', not st2['alarm'] and st2['data'] is None and st2['recs'] == [], st2)
+    # alarms created before 2.9 have no recordId: matched by exact scheduled time
+    setup_alarms({'asin': fake_key, 'productTitle': 'P', 'scheduledTime': T_NEW, 'note': 'eski bicim'}, [dict(new_rec), dict(old_rec)])
+    p2.locator('#noteHistory li', has_text='ESKI-ALARM-KAYDI').locator('.delete-note-btn[data-type="alarm"]').click(); p2.wait_for_timeout(800)
+    st3 = alarm_state()
+    msg_resp2 = sw.evaluate("([k]) => chrome.runtime.sendMessage({action: 'clearAlarmForRecord', asin: k, record: {id: 7002, scheduledTime: %d}})" % T_NEW, [fake_key])
+    st4 = alarm_state()
+    check('a7_legacy_alarm_without_record_id_matched_by_time',
+          st3['alarm'] and st3['data'] and msg_resp2 == {'cleared': True} and not st4['alarm'] and st4['data'] is None,
+          {'after_old_delete': st3, 'msg': msg_resp2, 'after_msg': st4})
+    # a new alarm set from the popup stores its record id
+    p2.evaluate("""() => { const d = new Date(Date.now() + 2 * 864e5);
+        document.getElementById('alarmDate').value = d.toISOString().slice(0, 10);
+        document.getElementById('alarmTime').value = '10:30';
+        document.getElementById('alarmNote').value = 'POPUP-ALARM'; }""")
+    p2.click('#setAlarmButton'); p2.wait_for_timeout(800)
+    st5 = sw.evaluate("""([k]) => (async () => ({
+        data: (await chrome.storage.local.get('alarm-' + k))['alarm-' + k] || null,
+        recs: ((await chrome.storage.local.get('records-' + k))['records-' + k] || []) }))()""", [fake_key])
+    rec_ids = [r['id'] for r in st5['recs'] if r.get('content') == 'POPUP-ALARM']
+    check('a8_new_alarm_stores_record_id', st5['data'] and rec_ids and st5['data'].get('recordId') == rec_ids[0], {'data_recordId': (st5['data'] or {}).get('recordId'), 'rec_ids': rec_ids})
+    sw.evaluate("([k]) => (async () => { await chrome.alarms.clear('product-reminder-' + k); await chrome.storage.local.remove(['alarm-' + k, 'records-' + k]); return 1; })()", [fake_key])
 
     # ---------- one-time alarm fires -> stays in history; alarm ids escaped ----------
     sw.evaluate("""(async () => {

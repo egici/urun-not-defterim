@@ -15,15 +15,18 @@
 - One-time reminders disappeared from the alarm history once they had fired. They now stay in the history, marked "(çaldı)". If the notification cannot be shown, the reminder is still recorded.
 - Alarm ids in the popup's alarm history are escaped in HTML attributes; the reminder window no longer renders the imported file data twice; the welcome page shows the real version (from the manifest) instead of "Versyon 1.2".
 - Spreadsheet imports upper-case 10-character ASIN values so they match the key used on Amazon pages.
+- Deleting an older alarm record of a page cancelled the page's current (newer) alarm. A new alarm now stores the id of its record (`recordId`), and deleting a record cancels the scheduled alarm only if it belongs to that record (alarms from older versions are matched by their exact scheduled time). Alarm names are unchanged.
+- Deleting a record removes exactly that record; before, every record sharing its id was deleted.
 
 ### Data migration (automatic, on update)
 - Records saved under the old broken keys cannot be linked back to their page (the original address was never stored). Only keys that are the base64 of a URL scheme (`aHR0cHM6Ly…` = `https://`, `aHR0cDovL…` = `http://`, and `file://`, `chrome://`, `about:` …) are treated as old keys; any other key (for example a lower-case ASIN from an earlier import) is left untouched. On the first start of 2.9 they are **moved, not deleted**, into a "legacy" bucket shown in the popup under **"Eski sürümden taşınan kayıtlar"** and included in the CSV export (key `legacy`). A full copy of every moved key is kept in local storage as `backup-pre-2.9`. The new data, the backup and the "done" flag are written in one step before anything is removed; if that write fails (e.g. storage full), nothing is deleted and the migration is retried on the next start. Old reminders stay where they are and keep firing. ASIN-keyed data needs no migration.
+- Records moved from different old keys could share the same id. Each moved record now gets a unique id (`<old id>-<short hash of the old key>`; the old id is kept as `originalId`). Data already migrated by a pre-release 2.9 build is fixed once (duplicate ids renamed, nothing deleted; flag `legacy-ids-unique-2.9-done`).
 
 ### Security / privacy
 - The on-page panel is now rendered inside a **closed shadow root** and all text is inserted with `textContent`, so page scripts cannot read your notes through the normal DOM.
 - The panel no longer pops up automatically with your notes: a small badge ("📝 N kayıt") is shown and the note text appears only after you click it.
 - The content script no longer watches the page's links (hover/click listeners) or observes DOM changes; it only reads the page URL.
-- CSV export: cells starting with `=`, `+`, `-`, `@`, tab or carriage return are prefixed with `'` to prevent formula injection in Excel/LibreOffice/Sheets. Import strips this guard again.
+- CSV export: cells starting with `=`, `+`, `-`, `@`, tab or carriage return are prefixed with `'` to prevent formula injection in Excel/LibreOffice/Sheets; cells that already start with `'` get one more `'`, so the round trip is exact (`'=ABC` → `''=ABC` → `'=ABC`). Import removes exactly one leading `'`, and only for files in the extension's own export format (Kullanıcı, ASIN, Tarih, Not); other files are imported as they are.
 - PRIVACY.md rewritten to describe precisely what a web page can and cannot see.
 
 ### Changed
