@@ -1,0 +1,725 @@
+/* style.css */
+
+body {
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  width: 380px;
+  padding: 15px;
+  background-color: #f7f7f7;
+}
+
+.container {
+  display: flex;
+  flex-direction: column;
+  gap: 15px;
+}
+
+h2 {
+  text-align: center;
+  color: #333;
+  margin: 0 0 10px 0;
+  font-size: 20px;
+}
+
+/* Kullanıcı Adı Bölümü */
+#user-section {
+  background-color: #e8f4fd;
+  padding: 15px;
+  border-radius: 8px;
+  border: 2px solid #007bff;
+  margin-bottom: 15px;
+}
+
+.user-input-group {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+
+.user-input-group.hidden {
+  display: none;
+}
+
+.user-input-group label {
+  font-weight: bold;
+  color: #333;
+  font-size: 14px;
+}
+
+#userNameInput {
+  flex: 1;
+  padding: 8px 12px;
+  border: 1px solid #ccc;
+  border-radius: 4px;
+  font-size: 14px;
+  min-width: 150px;
+}
+
+#saveUserNameButton {
+  background-color: #007bff;
+  color: white;
+  border: none;
+  padding: 8px 15px;
+  border-radius: 4px;
+  cursor: pointer;
+  font-size: 14px;
+  font-weight: bold;
+}
+
+#saveUserNameButton:hover {
+  background-color: #0056b3;
+}
+
+#current-user {
+  margin-top: 10px;
+  padding: 10px;
+  background-color: #d4edda;
+  border: 1px solid #c3e6cb;
+  border-radius: 4px;
+  color: #155724;
+  text-align: center;
+}
+
+h4 {
+  margin: 10px 0 5px 0;
+  color: #555;
+  border-bottom: 1px solid #ddd;
+  padding-bottom: 5px;
+}
+
+p {
+  font-size: 14px;
+  color: #666;
+  text-align: center;
+  margin: 0;
+}
+
+#asin-display {
+    font-weight: bold;
+    text-align: left;
+    background-color: #eee;
+    padding: 5px 8px;
+    border-radius: 4px;
+}
+
+textarea#noteInput {
+  width: 95%;
+  min-height: 70px;
+  padding: 10px;
+  border: 1px solid #ccc;
+  border-radius: 5px;
+  font-size: 14px;
+  resize: vertical;
+}
+
+button {
+  padding: 10px 15px;
+  border: none;
+  border-radius: 5px;
+  cursor: pointer;
+  font-size: 15px;
+  font-weight: bold;
+  transition: background-color 0.2s, transform 0.1s;
+}
+
+button:active {
+    transform: scale(0.98);
+}
+
+#saveNoteButton {
+  background-color: #007bff;
+  color: white;
+}
+
+#saveNoteButton:hover {
+  background-color: #0056b3;
+}
+
+#downloadNotesButton {
+  background-color: #28a745;
+  color: white;
+}
+
+#downloadNotesButton:hover {
+  background-color: #218838;
+}
+
+#status-message {
+  text-align: center;
+  min-height: 20px;
+  font-weight: bold;
+  padding: 5px;
+  border-radius: 4px;
+}
+
+#status-message.success {
+  color: #155724;
+  background-color: #d4edda;
+}
+
+#status-message.error {
+  color: #721c24;
+  background-color: #f8d7da;
+}
+
+ul#noteHistory {
+  list-style-type: none;
+  padding: 0;
+  margin: 0;
+  max-height: 200px;
+  overflow-y: auto;
+  border: 1px solid #ddd;
+  border-radius: 5px;
+  background-color: #fff;
+}
+
+ul#noteHistory li {
+  padding: 10px;
+  border-bottom: 1px solid #eee;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+ul#noteHistory li:last-child {
+  border-bottom: none;
+}
+
+ul#noteHistory li strong {
+  color: #0056b3;
+  display: block;
+  margin-bottom: 3px;
+}
+
+hr {
+    border: none;
+    border-top: 1px solid #ddd;
+}
+
+/* Alarm Bölümü Stilleri */
+#alarm-section {
+    background-color: #f0f8ff;
+    padding: 15px;
+    border-radius: 8px;
+    margin-top: 15px;
+}
+
+.alarm-inputs {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+
+.datetime-group {
+    display: flex;
+    gap: 10px;
+    align-items: center;
+}
+
+.datetime-group label {
+    font-weight: bold;
+    min-width: 80px;
+}
+
+.datetime-group input[type="date"],
+.datetime-group input[type="time"] {
+    padding: 8px;
+    border: 1px solid #ccc;
+    border-radius: 4px;
+    font-size: 14px;
+}
+
+#alarmNote {
+    width: 95%;
+    min-height: 50px;
+    padding: 8px;
+    border: 1px solid #ccc;
+    border-radius: 4px;
+    font-size: 14px;
+    resize: vertical;
+}
+
+.alarm-options {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.alarm-options label {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 14px;
+    cursor: pointer;
+}
+
+.alarm-options input[type="checkbox"] {
+    transform: scale(1.2);
+}
+
+#setAlarmButton {
+    background-color: #ffc107;
+    color: #000;
+    font-weight: bold;
+}
+
+#setAlarmButton:hover {
+    background-color: #e0a800;
+}
+
+/* Alarm Listesi */
+#current-alarms h5 {
+    margin: 15px 0 8px 0;
+    color: #333;
+    font-size: 16px;
+}
+
+#alarmList {
+    list-style: none;
+    padding: 0;
+    margin: 0;
+    max-height: 150px;
+    overflow-y: auto;
+    border: 1px solid #ddd;
+    border-radius: 4px;
+    background-color: #fff;
+}
+
+.alarm-item {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 10px;
+    border-bottom: 1px solid #eee;
+}
+
+.alarm-item:last-child {
+    border-bottom: none;
+}
+
+.alarm-content {
+    flex-grow: 1;
+    font-size: 13px;
+}
+
+.delete-alarm-btn {
+    background-color: #dc3545;
+    color: white;
+    border: none;
+    border-radius: 50%;
+    width: 30px;
+    height: 30px;
+    font-size: 12px;
+    cursor: pointer;
+    margin-left: 10px;
+}
+
+.delete-alarm-btn:hover {
+    background-color: #c82333;
+}
+
+/* Not silme butonları */
+.note-item {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 10px;
+}
+
+.note-content {
+    flex-grow: 1;
+}
+
+.delete-note-btn {
+    background-color: #dc3545;
+    color: white;
+    border: none;
+    border-radius: 4px;
+    padding: 4px 8px;
+    font-size: 14px;
+    cursor: pointer;
+    min-width: 30px;
+    height: 30px;
+}
+
+.delete-note-btn:hover {
+    background-color: #c82333;
+}
+
+/* Alarm Geçmişi Bölümü */
+#alarm-history-section {
+    margin-top: 20px;
+    padding: 15px;
+    background-color: #f8f9fa;
+    border-radius: 8px;
+    border: 1px solid #dee2e6;
+}
+
+#alarm-history-section h4 {
+    margin: 0 0 15px 0;
+    color: #495057;
+}
+
+.alarm-tabs {
+    display: flex;
+    gap: 5px;
+    margin-bottom: 15px;
+}
+
+.tab-btn {
+    flex: 1;
+    padding: 8px 12px;
+    border: 1px solid #007bff;
+    background-color: #fff;
+    color: #007bff;
+    border-radius: 4px;
+    cursor: pointer;
+    font-size: 13px;
+    transition: all 0.2s;
+}
+
+.tab-btn.active {
+    background-color: #007bff;
+    color: white;
+}
+
+.tab-btn:hover:not(.active) {
+    background-color: #e7f3ff;
+}
+
+.tab-content {
+    display: none;
+}
+
+.tab-content.active {
+    display: block;
+}
+
+#globalActiveAlarmsList,
+#pastAlarmsList {
+    list-style: none;
+    padding: 0;
+    margin: 0;
+    max-height: 200px;
+    overflow-y: auto;
+    border: 1px solid #ddd;
+    border-radius: 4px;
+    background-color: #fff;
+}
+
+.global-alarm-item,
+.past-alarm-item {
+    padding: 12px;
+    border-bottom: 1px solid #eee;
+    cursor: pointer;
+    transition: background-color 0.2s;
+}
+
+.global-alarm-item:hover,
+.past-alarm-item:hover {
+    background-color: #f8f9fa;
+}
+
+.global-alarm-item:last-child,
+.past-alarm-item:last-child {
+    border-bottom: none;
+}
+
+.alarm-item-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 5px;
+}
+
+.alarm-item-title {
+    font-weight: bold;
+    color: #007bff;
+    font-size: 14px;
+    max-width: 250px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.alarm-item-time {
+    font-size: 12px;
+    color: #6c757d;
+}
+
+.alarm-item-details {
+    font-size: 13px;
+    color: #495057;
+    line-height: 1.4;
+}
+
+.alarm-item-asin {
+    font-family: monospace;
+    background-color: #e9ecef;
+    padding: 2px 6px;
+    border-radius: 3px;
+    font-size: 11px;
+}
+
+.past-alarm-item {
+    opacity: 0.8;
+}
+
+.past-alarm-item .alarm-item-title {
+    color: #6c757d;
+}
+
+.secondary-btn {
+    background-color: #6c757d;
+    color: white;
+    margin-top: 10px;
+    font-size: 13px;
+    padding: 8px 16px;
+}
+
+.secondary-btn:hover {
+    background-color: #5a6268;
+}
+
+/* Alarm geçmişi yeni stilleri */
+.alarm-history-item {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 8px 10px;
+    margin: 5px 0;
+    background: #f9f9f9;
+    border: 1px solid #e0e0e0;
+    border-radius: 6px;
+    cursor: pointer;
+    transition: all 0.2s ease;
+}
+
+.alarm-history-item:hover {
+    background: #f0f0f0;
+    border-color: #ccc;
+    transform: translateY(-1px);
+    box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+}
+
+.alarm-info {
+    flex: 1;
+    min-width: 0;
+}
+
+.alarm-title {
+    font-size: 12px;
+    font-weight: 500;
+    color: #333;
+    margin-bottom: 3px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.alarm-meta {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+
+.alarm-time {
+    font-size: 10px;
+    color: #666;
+    font-weight: 500;
+}
+
+.alarm-note-preview {
+    font-size: 10px;
+    color: #888;
+    font-style: italic;
+}
+
+.alarm-actions {
+    display: flex;
+    gap: 5px;
+    align-items: center;
+}
+
+.alarm-actions .delete-alarm-btn {
+    background: #ff4444;
+    border: none;
+    color: white;
+    width: 24px;
+    height: 24px;
+    border-radius: 4px;
+    cursor: pointer;
+    font-size: 10px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    transition: background 0.2s ease;
+}
+
+.alarm-actions .delete-alarm-btn:hover {
+    background: #cc0000;
+}
+
+.alarm-empty {
+    text-align: center;
+    color: #888;
+    font-style: italic;
+    font-size: 11px;
+    padding: 20px;
+    background: #f8f8f8;
+    border-radius: 6px;
+    border: 1px dashed #ddd;
+}
+
+.clear-past-alarms {
+    width: 100%;
+    padding: 6px 12px;
+    background: #ff6b6b;
+    color: white;
+    border: none;
+    border-radius: 4px;
+    cursor: pointer;
+    font-size: 11px;
+    margin-top: 10px;
+    transition: background 0.2s ease;
+}
+
+.clear-past-alarms:hover {
+    background: #ff5252;
+}
+
+.clear-past-alarms:disabled {
+    background: #ccc;
+    cursor: not-allowed;
+}
+
+/* Dosya Yükleme Bölümü */
+#file-upload-section {
+    background-color: #f8f9fa;
+    padding: 15px;
+    border-radius: 8px;
+    border: 1px solid #dee2e6;
+}
+
+#file-upload-section h4 {
+    margin: 0 0 15px 0;
+    color: #495057;
+}
+
+#fileInput {
+    width: 100%;
+    padding: 8px;
+    border: 2px dashed #007bff;
+    border-radius: 6px;
+    background-color: #f8f9ff;
+    cursor: pointer;
+    font-size: 14px;
+}
+
+#fileInput:hover {
+    border-color: #0056b3;
+    background-color: #e7f3ff;
+}
+
+#file-info {
+    margin-top: 15px;
+    padding: 15px;
+    background-color: #fff;
+    border: 1px solid #ddd;
+    border-radius: 6px;
+}
+
+#file-info h5 {
+    margin: 0 0 15px 0;
+    color: #333;
+    font-size: 16px;
+}
+
+.column-selection {
+    display: flex;
+    flex-direction: column;
+    gap: 15px;
+}
+
+.column-group {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.column-group label {
+    font-weight: bold;
+    color: #555;
+    font-size: 14px;
+}
+
+#asinColumn {
+    padding: 8px;
+    border: 1px solid #ccc;
+    border-radius: 4px;
+    font-size: 14px;
+    background-color: #fff;
+}
+
+#displayColumns {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    max-height: 150px;
+    overflow-y: auto;
+    padding: 10px;
+    border: 1px solid #ddd;
+    border-radius: 4px;
+    background-color: #fafafa;
+}
+
+.column-checkbox {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 14px;
+    cursor: pointer;
+}
+
+.column-checkbox input[type="checkbox"] {
+    transform: scale(1.1);
+}
+
+#processFileButton {
+    background-color: #17a2b8;
+    color: white;
+    margin-top: 15px;
+}
+
+#processFileButton:hover {
+    background-color: #138496;
+}
+
+#processFileButton:disabled {
+    background-color: #6c757d;
+    cursor: not-allowed;
+}
+
+#file-status {
+    margin-top: 10px;
+    padding: 8px;
+    border-radius: 4px;
+    font-weight: bold;
+}
+
+#file-status.success {
+    color: #155724;
+    background-color: #d4edda;
+    border: 1px solid #c3e6cb;
+}
+
+#file-status.error {
+    color: #721c24;
+    background-color: #f8d7da;
+    border: 1px solid #f5c6cb;
+}
+
+#file-status.info {
+    color: #004085;
+    background-color: #cce7ff;
+    border: 1px solid #b8daff;
+}

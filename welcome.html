@@ -1,0 +1,200 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Ürün Not Defterim - Hoş Geldiniz</title>
+    <style>
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif;
+            line-height: 1.6;
+            color: #333;
+            max-width: 800px;
+            margin: 0 auto;
+            padding: 40px 20px;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+        }
+
+        .container {
+            background: white;
+            border-radius: 20px;
+            padding: 40px;
+            box-shadow: 0 20px 60px rgba(0, 0, 0, 0.2);
+        }
+
+        .header {
+            text-align: center;
+            margin-bottom: 40px;
+        }
+
+        .header h1 {
+            color: #2c3e50;
+            font-size: 2.5em;
+            margin-bottom: 10px;
+        }
+
+        .header .version {
+            color: #7f8c8d;
+            font-size: 1.2em;
+        }
+
+        .features {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+            gap: 25px;
+            margin: 40px 0;
+        }
+
+        .feature {
+            background: #f8f9fa;
+            padding: 25px;
+            border-radius: 15px;
+            border-left: 5px solid #007bff;
+        }
+
+        .feature h3 {
+            color: #007bff;
+            margin-top: 0;
+            font-size: 1.3em;
+        }
+
+        .alarm-info {
+            background: #fff3cd;
+            border: 2px solid #ffc107;
+            border-radius: 15px;
+            padding: 25px;
+            margin: 30px 0;
+            text-align: center;
+        }
+
+        .alarm-info h2 {
+            color: #856404;
+            margin-top: 0;
+        }
+
+        .important {
+            background: #f8d7da;
+            border: 2px solid #dc3545;
+            border-radius: 15px;
+            padding: 20px;
+            margin: 25px 0;
+        }
+
+        .important h3 {
+            color: #721c24;
+            margin-top: 0;
+        }
+
+        .steps {
+            background: #d4edda;
+            border: 2px solid #28a745;
+            border-radius: 15px;
+            padding: 25px;
+            margin: 25px 0;
+        }
+
+        .steps h3 {
+            color: #155724;
+            margin-top: 0;
+        }
+
+        .steps ol {
+            padding-left: 20px;
+        }
+
+        .steps li {
+            margin: 10px 0;
+            line-height: 1.6;
+        }
+
+        .btn {
+            display: inline-block;
+            padding: 15px 30px;
+            background: #007bff;
+            color: white;
+            text-decoration: none;
+            border-radius: 10px;
+            font-weight: bold;
+            transition: all 0.3s;
+            margin: 10px;
+        }
+
+        .btn:hover {
+            background: #0056b3;
+            transform: translateY(-2px);
+            box-shadow: 0 5px 15px rgba(0, 123, 255, 0.3);
+        }
+
+        .center {
+            text-align: center;
+            margin: 40px 0;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="header">
+            <h1>🎉 Ürün Not Defterim</h1>
+            <p class="version">Versyon 1.2 - Alarm Özelliği Eklendi!</p>
+            <p>Amazon ürünleri için not alma ve hatırlatıcı kurma uzantınız başarıyla kuruldu.</p>
+        </div>
+
+        <div class="features">
+            <div class="feature">
+                <h3>📝 Not Alma</h3>
+                <p>Amazon ürün sayfalarında istediğiniz notları alabilir, daha sonra görüntüleyebilirsiniz.</p>
+            </div>
+            
+            <div class="feature">
+                <h3>🗑️ Not Yönetimi</h3>
+                <p>Aldığınız notları silebilir, düzenleyebilir ve CSV formatında dışa aktarabilirsiniz.</p>
+            </div>
+            
+            <div class="feature">
+                <h3>⏰ Akıllı Alarmlar</h3>
+                <p>Ürünler için tarih/saat belirleyerek hatırlatıcılar kurabilirsiniz.</p>
+            </div>
+            
+            <div class="feature">
+                <h3>📸 Ekran Görüntüsü</h3>
+                <p>Alarm kurarken otomatik ekran görüntüsü alarak ürünün o anki durumunu kaydedebilirsiniz.</p>
+            </div>
+        </div>
+
+        <div class="alarm-info">
+            <h2>🔔 Tarayıcı Kapalıyken Alarm Nasıl Çalışır?</h2>
+            <p><strong>Chrome'un Service Worker teknolojisi</strong> sayesinde alarmlarınız tarayıcı kapalıyken bile çalışır!</p>
+            <p>Chrome arka planda çalışmaya devam eder ve zamanı gelen alarmları Windows bildirim sistemi üzerinden gösterir.</p>
+        </div>
+
+        <div class="important">
+            <h3>⚠️ Önemli Bilgiler</h3>
+            <ul>
+                <li><strong>Bildirim İzni:</strong> Alarmların çalışması için Chrome'da bildirim izni vermeniz gerekiyor.</li>
+                <li><strong>Windows Bildirimleri:</strong> Windows ayarlarından Chrome'a bildirim izni verilmiş olmalı.</li>
+                <li><strong>Arka Plan:</strong> Chrome tamamen kapatılsa bile Service Worker çalışmaya devam eder.</li>
+                <li><strong>Sistem Saati:</strong> Alarmlar sistem saatine göre çalışır.</li>
+            </ul>
+        </div>
+
+        <div class="steps">
+            <h3>🚀 Başlarken</h3>
+            <ol>
+                <li>Herhangi bir Amazon ürün sayfasına gidin</li>
+                <li>Uzantı simgesine tıklayın</li>
+                <li>Not ekleyin veya alarm kurun</li>
+                <li>Alarm için tarih/saat seçin ve isteğe bağlı ekran görüntüsü alın</li>
+                <li>Zamanı geldiğinde bildirim alacaksınız!</li>
+            </ol>
+        </div>
+
+        <div class="center">
+            <a href="#" id="testAlarm" class="btn">Test Alarmı Kur (1 dakika sonra)</a>
+            <a href="https://amazon.com.tr" class="btn" target="_blank">Amazon'a Git</a>
+        </div>
+    </div>
+
+    <script src="welcome.js"></script>
+</body>
+</html>

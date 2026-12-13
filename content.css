@@ -1,0 +1,151 @@
+/* content.css */
+
+/* Arka planı kaplayan ve karartan katman */
+#note-modal-overlay {
+    position: fixed;
+    top: 0;
+    left: 0;
+    width: 100vw;
+    height: 100vh;
+    background-color: rgba(0, 0, 0, 0.7);
+    z-index: 20000;
+    backdrop-filter: blur(4px); /* Arka planı bulanıklaştırma efekti */
+}
+
+/* Notların gösterildiği ana pencere */
+#note-modal-box {
+    position: fixed;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    background-color: #ffffff;
+    padding: 25px 35px;
+    border-radius: 12px;
+    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.2);
+    z-index: 20001;
+    width: 90%;
+    max-width: 550px;
+    max-height: 80vh;
+    overflow-y: auto; /* Notlar sığmazsa kaydırma çubuğu çıkar */
+    box-sizing: border-box;
+}
+
+/* Modal başlığı */
+#note-modal-box h3 {
+    margin-top: 0;
+    margin-bottom: 20px;
+    font-size: 22px;
+    color: #333;
+    text-align: center;
+    border-bottom: 1px solid #eee;
+    padding-bottom: 15px;
+}
+
+/* Not listesi */
+#note-modal-box ul {
+    list-style: none;
+    padding: 0;
+    margin: 0;
+}
+
+/* Her bir not satırı */
+#note-modal-box li {
+    background-color: #f9f9f9;
+    border-left: 4px solid #007bff;
+    padding: 15px;
+    margin-bottom: 15px;
+    border-radius: 0 8px 8px 0;
+}
+
+#note-modal-box li:last-child {
+    margin-bottom: 0;
+}
+
+#note-modal-box li strong {
+    font-size: 13px;
+    color: #555;
+    display: block;
+    margin-bottom: 8px;
+}
+
+#note-modal-box li p {
+    margin: 0;
+    font-size: 15px;
+    line-height: 1.6;
+    color: #333;
+}
+
+/* Kapat butonu */
+#note-modal-close-btn {
+    display: block;
+    width: 120px;
+    margin: 25px auto 0 auto;
+    padding: 12px 20px;
+    background-color: #6c757d;
+    color: white;
+    border: none;
+    border-radius: 6px;
+    font-size: 16px;
+    font-weight: bold;
+    cursor: pointer;
+    transition: background-color 0.2s;
+}
+
+#note-modal-close-btn:hover {
+    background-color: #5a6268;
+}
+
+/* Alarm bilgileri için stiller */
+.alarm-info {
+    background-color: #fff3cd;
+    border: 1px solid #ffeaa7;
+    border-radius: 8px;
+    padding: 15px;
+    margin-bottom: 20px;
+}
+
+.alarm-info h4 {
+    margin: 0 0 10px 0;
+    color: #856404;
+    font-size: 18px;
+}
+
+.alarm-info div {
+    color: #856404;
+    line-height: 1.6;
+}
+
+.alarm-screenshot {
+    max-width: 100%;
+    max-height: 200px;
+    margin-top: 10px;
+    border: 2px solid #ffeaa7;
+    border-radius: 8px;
+    cursor: pointer;
+    transition: transform 0.2s;
+}
+
+.alarm-screenshot:hover {
+    transform: scale(1.02);
+}
+
+/* Yüklenen dosya verileri için stiller */
+.uploaded-data-info {
+    background-color: #e8f5e8;
+    border: 1px solid #c3e6cb;
+    border-radius: 8px;
+    padding: 15px;
+    margin-bottom: 20px;
+}
+
+.uploaded-data-info h4 {
+    margin: 0 0 10px 0;
+    color: #155724;
+    font-size: 18px;
+}
+
+.uploaded-data-info div {
+    color: #155724;
+    line-height: 1.8;
+    font-size: 14px;
+}

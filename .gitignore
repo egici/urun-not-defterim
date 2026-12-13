@@ -1,0 +1,13 @@
+# Packaged builds
+*.zip
+*.crx
+*.pem
+dist/
+release/
+
+# OS / IDE
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+node_modules/
