@@ -46,7 +46,7 @@ document.addEventListener('DOMContentLoaded', () => {
             
             if (currentAsin) {
                 // Amazon ürünleri için ASIN, diğer sayfalar için sayfa tanımlayıcısı göster
-                const identifierType = pageInfo.type === 'amazon' ? 'ASIN' : 'Sayfa ID';
+                const identifierType = (pageInfo.type === 'amazon' || pageInfo.type === 'keepa') ? 'ASIN' : 'Sayfa';
                 asinDisplay.textContent = `[${siteName}] ${currentProductTitle || 'Sayfa'} (${identifierType}: ${currentAsin})`;
                 noteSection.style.display = 'block';
                 infoSection.style.display = 'none';
@@ -576,7 +576,7 @@ document.addEventListener('DOMContentLoaded', () => {
                             }
                             
                             // Duplicate check için unique key oluştur
-                            const uniqueKey = `${asin}|${cleanNote.trim()}`;
+                            const uniqueKey = `${asin}|${record.id}|${cleanNote.trim()}`;
                             
                             if (!uniqueRecords.has(uniqueKey) && cleanNote.trim()) {
                                 uniqueRecords.add(uniqueKey);
@@ -650,15 +650,15 @@ document.addEventListener('DOMContentLoaded', () => {
             // CSV content oluştur
             csvRows.forEach(row => {
                 const csvRow = [
-                    `"${row.user}"`,
-                    `"${row.asin}"`,
-                    `"${row.date}"`,
-                    `"${row.note.replace(/"/g, '""')}"`
+                    csvSafeCell(row.user),
+                    csvSafeCell(row.asin),
+                    csvSafeCell(row.date),
+                    csvSafeCell(row.note)
                 ].join(',');
                 csvContent += csvRow + "\n";
             });
 
-            const blob = new Blob([`\uFEFF${csvContent}`], { type: 'text/csv;charset-utf-8;' });
+            const blob = new Blob([`\uFEFF${csvContent}`], { type: 'text/csv;charset=utf-8;' });
             const url = URL.createObjectURL(blob);
             const filename = 'notlarim.csv';
             chrome.downloads.download({
@@ -682,20 +682,6 @@ document.addEventListener('DOMContentLoaded', () => {
     // Sayfa yüklendiğinde alarm geçmişini yükle
     loadAlarmHistory();
 
-    // Durum mesajı gösterme fonksiyonu
-    function showStatus(message, type) {
-        if (statusMessage) {
-            statusMessage.textContent = message;
-            statusMessage.className = type;
-        } else {
-            console.log(`Status: ${message} (${type})`);
-        }
-        setTimeout(() => {
-            statusMessage.textContent = '';
-            statusMessage.className = '';
-        }, 3000);
-    }
-    
     // HTML'i güvenli hale getirme fonksiyonu
     function escapeHTML(str) {
         const p = document.createElement('p');
@@ -704,62 +690,27 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 });
 
-// Bu fonksiyon, URL ve title'dan sayfa bilgilerini alır
+// Bu fonksiyon, URL ve title'dan sayfa bilgilerini alır.
+// Sayfa anahtarı page-key.js içindeki UND_getPageKey ile hesaplanır:
+// Amazon/Keepa ürün sayfalarında ASIN, diğer sayfalarda "url:" + origin + yol.
 function getPageInfoFromUrl(url, title) {
-    const hostname = new URL(url).hostname;
-    
-    let identifier = null;
-    let type = 'generic';
+    let hostname = '';
+    try {
+        hostname = new URL(url).hostname;
+    } catch (e) {
+        hostname = '';
+    }
+    const identifier = UND_getPageKey(url);
+    let type = 'url-based';
     let siteName = hostname;
-    
-    // Önce Amazon ASIN'i kontrol et
-    const amazonPatterns = [
-        /\/dp\/([A-Z0-9]{10})/i,                    // Amazon /dp/
-        /\/gp\/product\/([A-Z0-9]{10})/i,           // Amazon /gp/product/
-        /\/ASIN\/([A-Z0-9]{10})/i,                  // Amazon /ASIN/
-        /[?&]asin=([A-Z0-9]{10})/i,                 // Query parameter
-    ];
-    
-    for (const pattern of amazonPatterns) {
-        const match = url.match(pattern);
-        if (match && match[1] && match[1].length === 10) {
-            const candidate = match[1].toUpperCase();
-            if (/^[A-Z][A-Z0-9]{9}$/.test(candidate)) {
-                identifier = candidate;
-                type = 'amazon';
-                siteName = 'Amazon';
-                break;
-            }
+    if (identifier && !identifier.startsWith('url:')) {
+        if (hostname.includes('keepa.com')) {
+            type = 'keepa';
+            siteName = 'Keepa';
+        } else {
+            type = 'amazon';
+            siteName = 'Amazon';
         }
-    }
-    
-    // Keepa için özel kontrol
-    if (!identifier && hostname.includes('keepa.com')) {
-        const keepaPatterns = [
-            /#!product\/\d+-([A-Z0-9]{10})/i,       // Keepa #!product/6-ASIN
-            /product\/\d+-([A-Z0-9]{10})/i,         // Keepa product/6-ASIN
-        ];
-        
-        for (const pattern of keepaPatterns) {
-            const match = url.match(pattern);
-            if (match && match[1] && match[1].length === 10) {
-                const candidate = match[1].toUpperCase();
-                if (/^[A-Z][A-Z0-9]{9}$/.test(candidate)) {
-                    identifier = candidate;
-                    type = 'keepa';
-                    siteName = 'Keepa';
-                    break;
-                }
-            }
-        }
-    }
-    
-    // ASIN bulunamadıysa, URL tabanlı benzersiz ID oluştur
-    if (!identifier) {
-        // URL'den benzersiz bir hash oluştur
-        const cleanUrl = url.split('?')[0].split('#')[0]; // Query params ve hash'i temizle
-        identifier = btoa(cleanUrl).replace(/[^a-zA-Z0-9]/g, '').substring(0, 10);
-        type = 'url-based';
     }
     
     // Sayfa başlığını kullan
@@ -1181,6 +1132,61 @@ function setupColumnSelection() {
     `;
 }
 
+// Dosya satırlarını kayıtlara çevir ve kaydet.
+// Aynı ASIN'den birden fazla satır varsa hepsi saklanır (aynı ürüne eklenir).
+// 2.8'de satırlar paralel get/set ile yazılıyordu: aynı ASIN'li satırlardan
+// yalnızca biri kalıyor ama mesaj hepsini sayıyordu.
+async function importFileRows(rows, asinColumn) {
+    const validRows = rows.filter(row => {
+        const asinValue = row[asinColumn];
+        return asinValue !== undefined && asinValue !== null && stripCsvGuard(asinValue).trim();
+    });
+    const groups = new Map();
+    const baseId = Date.now();
+    validRows.forEach((row, index) => {
+        const asin = stripCsvGuard(row[asinColumn]).trim();
+        let noteContent = '';
+        for (const key in row) {
+            if (key !== asinColumn && row[key] !== undefined && row[key] !== null && row[key].toString().trim()) {
+                noteContent += `${key}: ${stripCsvGuard(row[key])} | `;
+            }
+        }
+        noteContent = noteContent.replace(/ \| $/, '');
+        const fileRecord = {
+            type: 'file',
+            content: noteContent || 'Dosya verisi',
+            date: new Date().toISOString(),
+            displayDate: new Date().toLocaleString('tr-TR', { dateStyle: 'short', timeStyle: 'medium' }),
+            id: baseId + index,
+            asin: asin
+        };
+        if (!groups.has(asin)) groups.set(asin, []);
+        groups.get(asin).push(fileRecord);
+    });
+    // Her anahtar için tek okuma/yazma, sırayla.
+    for (const [asin, records] of groups) {
+        await addRecordsToUnifiedStorage(asin, records);
+    }
+    return { rows: validRows.length, products: groups.size, skipped: rows.length - validRows.length };
+}
+
+function importResultMessage(result) {
+    let msg = `${result.rows} satır kaydedildi (${result.products} farklı ürün/sayfa).`;
+    if (result.skipped > 0) {
+        msg += ` ${result.skipped} satır ASIN boş olduğu için atlandı.`;
+    }
+    return msg;
+}
+
+function resetFileForm() {
+    const input = document.getElementById('fileInput');
+    if (input) input.value = '';
+    const info = document.getElementById('file-info');
+    if (info) info.style.display = 'none';
+    uploadedFileData = null;
+    fileColumns = [];
+}
+
 // Otomatik dosya işleme fonksiyonu
 async function autoProcessFile(asinColumn) {
     const fileStatus = document.getElementById('file-status');
@@ -1195,146 +1201,36 @@ async function autoProcessFile(asinColumn) {
     fileStatus.className = 'info';
     
     try {
-        // Geçerli satırları filtrele
-        const validRows = uploadedFileData.filter(row => {
-            const asinValue = row[asinColumn];
-            return asinValue && asinValue.toString().trim();
-        });
-        
-        if (validRows.length === 0) {
+        const result = await importFileRows(uploadedFileData || [], asinColumn);
+        if (result.rows === 0) {
             fileStatus.textContent = 'Dosyada geçerli ASIN bulunamadı!';
             fileStatus.className = 'error';
+            resetFileForm();
             return;
         }
-        
-        // Tüm kayıtları hazırla
-        const recordPromises = validRows.map((row, index) => {
-            const asin = row[asinColumn].toString().trim();
-            
-            // Dosya verisinden Not içeriğini oluştur
-            let noteContent = '';
-            for (const key in row) {
-                if (key !== asinColumn && row[key] && row[key].toString().trim()) {
-                    noteContent += `${key}: ${row[key]} | `;
-                }
-            }
-            noteContent = noteContent.replace(/ \| $/, ''); // Son | işaretini temizle
-            
-            const fileRecord = {
-                type: 'file',
-                content: noteContent || 'Dosya verisi',
-                date: new Date().toISOString(),
-                displayDate: new Date().toLocaleString('tr-TR', { dateStyle: 'short', timeStyle: 'medium' }),
-                id: Date.now() + index,
-                asin: asin
-            };
-            
-            return addRecordToUnifiedStorage(asin, fileRecord);
-        });
-        
-        // Tüm kayıtları paralel olarak işle
-        await Promise.all(recordPromises);
-        
-        // Başarı mesajı
-        fileStatus.textContent = `✅ Dosya otomatik işlendi! ${validRows.length} ürün verisi kaydedildi.`;
+        fileStatus.textContent = '✅ Dosya işlendi! ' + importResultMessage(result);
         fileStatus.className = 'success';
-        
-        // Form'u temizle
-        document.getElementById('fileInput').value = '';
-        if (document.getElementById('file-info')) {
-            document.getElementById('file-info').style.display = 'none';
-        }
-        uploadedFileData = null;
-        fileColumns = [];
-        
+        resetFileForm();
     } catch (error) {
         console.error('Otomatik dosya işleme hatası:', error);
         fileStatus.textContent = 'Dosya işlenirken hata oluştu: ' + error.message;
         fileStatus.className = 'error';
+        resetFileForm();
     }
 }
 
+// Elle sütun seçimiyle işleme (popup.html'de şu an seçim arayüzü yok; dosya
+// otomatik işlenir. Fonksiyon, arayüz geri eklenirse diye korunuyor.)
 async function processFile() {
-    const asinColumn = document.getElementById('asinColumn').value;
+    const select = document.getElementById('asinColumn');
+    const asinColumn = select ? select.value : '';
     const fileStatus = document.getElementById('file-status');
-    
     if (!asinColumn) {
         fileStatus.textContent = 'Lütfen ASIN sütununu seçin!';
         fileStatus.className = 'error';
         return;
     }
-    
-    fileStatus.textContent = 'Dosya verileri işleniyor...';
-    fileStatus.className = 'info';
-    
-    try {
-        // Geçerli satırları filtrele
-        const validRows = uploadedFileData.filter(row => {
-            const asinValue = row[asinColumn];
-            return asinValue && asinValue.toString().trim();
-        });
-        
-        if (validRows.length === 0) {
-            fileStatus.textContent = 'İşlenecek geçerli satır bulunamadı!';
-            fileStatus.className = 'error';
-            
-            // Form'u temizle
-            document.getElementById('fileInput').value = '';
-            document.getElementById('file-info').style.display = 'none';
-            uploadedFileData = null;
-            fileColumns = [];
-            return;
-        }
-        
-        // Tüm kayıtları hazırla
-        const recordPromises = validRows.map((row, index) => {
-            const asin = row[asinColumn].toString().trim();
-            
-            // Dosya verisinden Not içeriğini oluştur
-            let noteContent = '';
-            for (const key in row) {
-                if (key !== asinColumn && row[key] && row[key].toString().trim()) {
-                    noteContent += `${key}: ${row[key]} | `;
-                }
-            }
-            noteContent = noteContent.replace(/ \| $/, ''); // Son | işaretini temizle
-            
-            const fileRecord = {
-                type: 'file',
-                content: noteContent || 'Dosya verisi',
-                date: new Date().toISOString(),
-                displayDate: new Date().toLocaleString('tr-TR', { dateStyle: 'short', timeStyle: 'medium' }),
-                id: Date.now() + index,
-                asin: asin
-            };
-            
-            return addRecordToUnifiedStorage(asin, fileRecord);
-        });
-        
-        // Tüm kayıtları paralel olarak işle
-        await Promise.all(recordPromises);
-        
-        // Başarı mesajı
-        fileStatus.textContent = `Dosya işlendi! ${validRows.length} ürün verisi kaydedildi.`;
-        fileStatus.className = 'success';
-        
-        // Form'u temizle
-        document.getElementById('fileInput').value = '';
-        document.getElementById('file-info').style.display = 'none';
-        uploadedFileData = null;
-        fileColumns = [];
-        
-    } catch (error) {
-        console.error('Dosya işleme hatası:', error);
-        fileStatus.textContent = 'Dosya işlenirken hata oluştu: ' + error.message;
-        fileStatus.className = 'error';
-        
-        // Form'u temizle
-        document.getElementById('fileInput').value = '';
-        document.getElementById('file-info').style.display = 'none';
-        uploadedFileData = null;
-        fileColumns = [];
-    }
+    await autoProcessFile(asinColumn);
 }
 
 // Yüklenen dosya verilerini alarm gösteriminde kullanma
@@ -1474,3 +1370,97 @@ function deleteRecordFromUnifiedStorage(asin, recordId) {
         });
     });
 }
+
+
+// Durum mesajı gösterme fonksiyonu (global: DOMContentLoaded dışındaki
+// fonksiyonlar da kullanıyor; 2.8'de yalnızca closure içindeydi -> ReferenceError).
+function showStatus(message, type) {
+    // Not bölümü gizliyse (ör. chrome:// sayfası) dosya durum alanını kullan.
+    const noteSection = document.getElementById('note-section');
+    let target = document.getElementById('status-message');
+    if (!target || (noteSection && noteSection.style.display === 'none')) {
+        target = document.getElementById('file-status') || target;
+    }
+    if (!target) {
+        console.log(`Status: ${message} (${type})`);
+        return;
+    }
+    target.textContent = message;
+    target.className = type;
+    clearTimeout(showStatus._timer);
+    showStatus._timer = setTimeout(() => {
+        target.textContent = '';
+        target.className = '';
+    }, 3000);
+}
+
+// CSV/Excel formül enjeksiyonunu engelle: = + - @ TAB CR ile başlayan
+// hücrelerin başına tek tırnak ekle (OWASP önerisi).
+function csvSafeCell(value) {
+    let text = value === undefined || value === null ? '' : String(value);
+    if (/^[=+\-@\t\r]/.test(text)) {
+        text = "'" + text;
+    }
+    return '"' + text.replace(/"/g, '""') + '"';
+}
+
+// İçe aktarmada, dışa aktarırken eklenen koruma tırnağını geri al.
+function stripCsvGuard(value) {
+    const text = value === undefined || value === null ? '' : String(value);
+    return /^'[=+\-@\t\r]/.test(text) ? text.slice(1) : text;
+}
+
+// Birden fazla kaydı aynı anahtara tek okuma/yazma ile ekle (yarış koşulu yok).
+function addRecordsToUnifiedStorage(asin, newRecords) {
+    return new Promise((resolve) => {
+        const recordKey = `records-${asin}`;
+        chrome.storage.local.get([recordKey], (result) => {
+            const records = Array.isArray(result[recordKey]) ? result[recordKey] : [];
+            const merged = newRecords.slice().reverse().concat(records);
+            chrome.storage.local.set({ [recordKey]: merged }, resolve);
+        });
+    });
+}
+
+// Eski sürümden taşınan ("records-legacy") kayıtları listele.
+function loadLegacyRecords() {
+    const section = document.getElementById('legacy-section');
+    const list = document.getElementById('legacyList');
+    if (!section || !list) return;
+    const recordKey = 'records-' + UND_LEGACY_KEY;
+    chrome.storage.local.get([recordKey], (result) => {
+        const records = Array.isArray(result[recordKey]) ? result[recordKey] : [];
+        list.replaceChildren();
+        if (records.length === 0) {
+            section.style.display = 'none';
+            return;
+        }
+        section.style.display = 'block';
+        records.forEach(record => {
+            const li = document.createElement('li');
+            li.className = 'note-item';
+            const text = document.createElement('div');
+            text.className = 'note-content';
+            const icon = record.type === 'alarm' ? '🔔' : (record.type === 'file' ? '📋' : '📝');
+            const when = record.displayDate || (record.date ? new Date(record.date).toLocaleString('tr-TR') : '');
+            text.textContent = `${icon} ${when}: ${record.content || record.note || ''}`;
+            const del = document.createElement('button');
+            del.className = 'delete-note-btn';
+            del.textContent = '🗑️';
+            del.addEventListener('click', () => {
+                if (!confirm('Bu kaydı silmek istediğinizden emin misiniz?')) return;
+                chrome.storage.local.get([recordKey], (res) => {
+                    const left = (res[recordKey] || []).filter(r => String(r.id) !== String(record.id));
+                    chrome.storage.local.set({ [recordKey]: left }, () => {
+                        showStatus('Kayıt silindi!', 'success');
+                        loadLegacyRecords();
+                    });
+                });
+            });
+            li.append(text, del);
+            list.appendChild(li);
+        });
+    });
+}
+
+document.addEventListener('DOMContentLoaded', loadLegacyRecords);

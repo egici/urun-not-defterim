@@ -6,11 +6,11 @@ Herhangi bir web sayfasına **kişisel notlar ve hatırlatıcılar** eklemeni sa
 
 ## Özellikler
 
-- **Sayfa başına notlar** – Amazon sayfalarında kayıtlar ürünün ASIN'ine bağlanır (farklı Amazon ülkelerinde aynı ürün aynı notları paylaşır); diğer sitelerde URL'den türetilen kısa bir kimliğe.
-- **Notların sayfada görünür** – kaydı olan bir sayfaya döndüğünde notların bir panelde gösterilir (silme düğmeleriyle).
+- **Sayfa başına notlar** – Amazon (ve Keepa) ürün sayfalarında kayıtlar ürünün ASIN'ine bağlanır (farklı Amazon ülkelerinde aynı ürün aynı notları paylaşır); diğer sitelerde sorgu (`?…`) ve `#` kısmı atılmış sayfa adresine (`url:` + alan adı + yol).
+- **Notların sayfada** – kaydı olan bir sayfaya döndüğünde köşede küçük bir rozet ("📝 N kayıt") çıkar; tıklayınca notların bir panelde açılır (silme düğmeleriyle). Panel kapalı bir shadow root içinde çizilir; bir sitenin neyi görüp göremeyeceği [PRIVACY.md](PRIVACY.md) içinde anlatılıyor.
 - **Hatırlatıcılar (alarm)** – tarih/saat seç, istersen tekrarla, istersen sekmenin ekran görüntüsünü ekle. Zamanı gelince masaüstü bildirimi çıkar; tıklayınca ayrıntı penceresi açılır.
-- **CSV / Excel içe aktarma** – tablonu yükle, ASIN sütununu seç; diğer sütunlar eşleşen ürünlerde gösterilir.
-- **Dışa aktarma** – tüm notları CSV olarak indir (`Kullanıcı, ASIN, Tarih, Not`).
+- **CSV / Excel içe aktarma** – `.csv`/`.xlsx`/`.xls` dosyasını seçtiğin anda içe aktarılır: ASIN sütunu otomatik bulunur (`ASIN`, `asin`, `Asin`, `ASIN Sütunu`, `Product ID` veya `ProductID` adlı sütun; yoksa **ilk sütun**). Elle sütun seçme ekranı yok. Her satırın diğer sütunları o ASIN için kayıt olarak saklanır; aynı ASIN'li birden çok satırın hepsi korunur.
+- **Dışa aktarma** – tüm notları CSV olarak indir (`Kullanıcı, ASIN, Tarih, Not`). `=`, `+`, `-`, `@` ile başlayan hücrelerin başına `'` eklenir; böylece Excel bunları formül olarak çalıştırmaz.
 - **Yalnızca yerel** – hesap yok, sunucu yok, izleme yok. Bkz. [PRIVACY.md](PRIVACY.md).
 
 ## Kurulum
@@ -25,7 +25,7 @@ Manifest V3 destekleyen Chromium tarayıcılarda (Chrome, Edge, Brave) çalış�
 
 ## İzinler
 
-`storage`, `activeTab`, `alarms`, `notifications`, `downloads` ve notlarını sayfada göstermek için `http(s)://*/*` üzerinde bir içerik betiği. Her birinin gerekçesi [PRIVACY.md](PRIVACY.md#permissions-and-why-they-are-needed) içinde.
+`storage`, `activeTab`, `alarms`, `notifications`, `downloads` ve notlarını sayfada göstermek için `http(s)://*/*` üzerinde bir içerik betiği (her sitede not tutmak temel özellik olduğu için yalnızca Amazon'a daraltılamıyor). Her birinin gerekçesi [PRIVACY.md](PRIVACY.md#permissions-and-why-they-are-needed) içinde.
 
 ## Geliştirme
 

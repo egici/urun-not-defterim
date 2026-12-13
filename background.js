@@ -1,5 +1,8 @@
 // background.js - Alarm ve bildirim yönetimi
 
+// Shared page-key helpers (UND_getPageKey, UND_isLegacyBase64Key, UND_describeKey, UND_LEGACY_KEY).
+importScripts('page-key.js');
+
 // Message handler - extension context kontrolü için
 chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     if (message.test) {
@@ -45,7 +48,7 @@ chrome.alarms.onAlarm.addListener(async (alarm) => {
                         }
                     });
                     if (displayInfo.length > 0) {
-                        additionalInfo = '\n\n� Ürün Bilgileri:\n' + displayInfo.join('\n');
+                        additionalInfo = '\n\n📦 Ürün Bilgileri:\n' + displayInfo.join('\n');
                     }
                 }
             }
@@ -111,10 +114,11 @@ chrome.notifications.onClicked.addListener(async (notificationId) => {
             await showAlarmDetailsPopup(alarmData);
         } catch (error) {
             console.error('Detay popup hatası:', error);
-            // Hata durumunda sadece Amazon.ca sayfasını aç
-            chrome.tabs.create({ 
-                url: `https://www.amazon.ca/dp/${asin}` 
-            });
+            // Hata durumunda kaydın sayfasını aç (ASIN -> amazon.ca, url: -> o adres)
+            const target = UND_describeKey(asin).openUrl;
+            if (target) {
+                chrome.tabs.create({ url: target });
+            }
         }
         
         // Notification verisini temizle
@@ -158,6 +162,11 @@ async function showAlarmDetailsPopup(alarmData) {
 // Extension yüklendiğinde mevcut alarmları kontrol et
 chrome.runtime.onStartup.addListener(async () => {
     console.log('Extension başlatıldı, alarmlar kontrol ediliyor...');
+    try {
+        await migrateLegacyKeys();
+    } catch (error) {
+        console.error('Migration error (old data left untouched):', error);
+    }
     
     // Eski notification verilerini temizle (24 saat öncesinden)
     const items = await chrome.storage.local.get();
@@ -174,7 +183,86 @@ chrome.runtime.onStartup.addListener(async () => {
     }
 });
 
+// ---------------------------------------------------------------------------
+// One-time data migration for users upgrading from 2.7 / 2.8.
+//
+// 2.7-2.8 stored notes for non-Amazon pages under the first 10 characters of
+// base64(URL) (e.g. "records-aHR0cHM6Ly"), which is the same for every https
+// page. The original page cannot be recovered from that key, and the records
+// themselves do not contain the page URL, so they are moved - never deleted -
+// into the "legacy" bucket ("records-legacy"), which the popup lists under
+// "Eski sürümden taşınan kayıtlar". A full copy of every moved key is kept in
+// "backup-pre-2.9" as an extra safety net. Alarms ("alarm-<oldKey>") are left
+// in place so scheduled reminders keep firing and stay in the alarm history.
+// ASIN-keyed data (Amazon/Keepa) needs no migration: its keys are unchanged.
+// ---------------------------------------------------------------------------
+const MIGRATION_FLAG = 'migration-2.9-done';
+
+async function migrateLegacyKeys() {
+    const items = await chrome.storage.local.get(null);
+    if (items[MIGRATION_FLAG]) {
+        return { skipped: true };
+    }
+    const legacyRecordKey = 'records-' + UND_LEGACY_KEY;
+    const legacyRecords = Array.isArray(items[legacyRecordKey]) ? items[legacyRecordKey].slice() : [];
+    const backup = Object.assign({}, items['backup-pre-2.9'] || {});
+    const keysToRemove = [];
+    const migratedAt = new Date().toISOString();
+    let moved = 0;
+
+    for (const key of Object.keys(items)) {
+        let prefix = null;
+        if (key.startsWith('records-')) prefix = 'records-';
+        else if (key.startsWith('note-')) prefix = 'note-';
+        if (!prefix) continue;
+        const oldId = key.slice(prefix.length);
+        if (!UND_isLegacyBase64Key(oldId)) continue;
+        const value = items[key];
+        backup[key] = value;
+        if (Array.isArray(value)) {
+            value.forEach((entry, index) => {
+                if (!entry || typeof entry !== 'object') return;
+                if (prefix === 'records-') {
+                    legacyRecords.push(Object.assign({}, entry, { legacyKey: oldId, migratedAt }));
+                } else {
+                    // 2.6-style note: { not, tarih, id }
+                    const parsed = new Date(entry.tarih);
+                    legacyRecords.push({
+                        type: 'note',
+                        content: String(entry.not || ''),
+                        date: isNaN(parsed.getTime()) ? migratedAt : parsed.toISOString(),
+                        displayDate: entry.tarih || '',
+                        id: entry.id || (Date.now() + index),
+                        legacyKey: oldId,
+                        migratedAt
+                    });
+                }
+                moved++;
+            });
+        }
+        keysToRemove.push(key);
+    }
+
+    const update = { [MIGRATION_FLAG]: { at: migratedAt, movedRecords: moved, movedKeys: keysToRemove } };
+    if (keysToRemove.length > 0) {
+        update[legacyRecordKey] = legacyRecords;
+        update['backup-pre-2.9'] = backup;
+    }
+    // Write the new data first; remove old keys only after the write succeeded.
+    await chrome.storage.local.set(update);
+    if (keysToRemove.length > 0) {
+        await chrome.storage.local.remove(keysToRemove);
+    }
+    console.log('Ürün Not Defterim: migration done, moved', moved, 'records from', keysToRemove);
+    return { moved, keys: keysToRemove };
+}
+
 chrome.runtime.onInstalled.addListener(async (details) => {
+    try {
+        await migrateLegacyKeys();
+    } catch (error) {
+        console.error('Migration error (old data left untouched):', error);
+    }
     if (details.reason === 'install' || details.reason === 'update') {
         console.log('Extension kuruldu/güncellendi');
         

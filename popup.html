@@ -74,6 +74,17 @@
         </ul>
     </div>
 
+    <!-- 2.9 öncesinden taşınan, sayfası bilinmeyen kayıtlar -->
+    <div id="legacy-section" style="display: none;">
+      <h4>Eski sürümden taşınan kayıtlar</h4>
+      <p style="font-size: 12px; color: #666;">
+        2.9'dan önceki sürümler Amazon dışındaki sayfaların notlarını sayfa adresi olmadan sakladığı için
+        bu kayıtların hangi sayfaya ait olduğu bilinmiyor. Silinmediler: burada ve CSV dışa aktarımında
+        ("legacy" anahtarıyla) duruyorlar.
+      </p>
+      <ul id="legacyList"></ul>
+    </div>
+
     <hr>
     
     <!-- Dosya Yükleme Bölümü -->
@@ -112,6 +123,7 @@
       <button id="clearPastAlarmsBtn" class="secondary-btn">Geçmiş Alarmları Temizle</button>
     </div>
   </div>
+  <script src="page-key.js"></script>
   <script src="papaparse.min.js"></script>
   <script src="xlsx.full.min.js"></script>
   <script src="popup.js"></script>

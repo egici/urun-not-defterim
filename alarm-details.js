@@ -133,7 +133,12 @@ document.addEventListener('DOMContentLoaded', () => {
         // Yüklenen dosya verilerini kontrol et ve göster
         if (alarmData.asin) {
             checkAndDisplayUploadedData(alarmData.asin);
-            openProductBtn.href = `https://www.amazon.ca/dp/${alarmData.asin}`;
+            const target = UND_describeKey(alarmData.asin).openUrl;
+            if (target) {
+                openProductBtn.href = target;
+            } else {
+                openProductBtn.style.display = 'none';
+            }
         } else {
             openProductBtn.style.display = 'none';
         }
